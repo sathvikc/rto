@@ -27,20 +27,21 @@ export function isStaleShift(day, today, nowMinutes) {
  * @typedef {object} LeaveOption
  * @property {string} at     When you leave ("HH:MM").
  * @property {string} out    What the timesheet would show.
- * @property {number} hours  Timesheet hours for the day.
+ * @property {number} hours  Timesheet hours for the day, PTO included.
  */
 
 /**
  * @param {string} start
  * @param {number} leaveMinutes
  * @param {Settings} settings
+ * @param {number} [pto]  The day's PTO hours, added to the worked span.
  * @returns {LeaveOption}
  */
-function optionAt(start, leaveMinutes, settings) {
+function optionAt(start, leaveMinutes, settings, pto = 0) {
   const inTime = fromMinutes(roundMinutes(toMinutes(start), settings.roundIn));
   const out = fromMinutes(roundMinutes(leaveMinutes, settings.roundOut));
 
-  return { at: fromMinutes(leaveMinutes), out, hours: spanHours(inTime, out) ?? 0 };
+  return { at: fromMinutes(leaveMinutes), out, hours: (spanHours(inTime, out) ?? 0) + pto };
 }
 
 /**
@@ -61,19 +62,20 @@ export function nextRoundingStep(nowMinutes, settings) {
 }
 
 /**
- * Earliest leave minute at which the day reaches `hours` on the timesheet.
+ * Earliest leave minute at which the day (work + `pto`) reaches `hours` on the timesheet.
  * @param {string} start
  * @param {number} hours
  * @param {Settings} settings
  * @param {number} fromMinutes_  Search from this minute (now).
+ * @param {number} [pto]
  * @returns {number | null}
  */
-export function leaveMinuteFor(start, hours, settings, fromMinutes_) {
+export function leaveMinuteFor(start, hours, settings, fromMinutes_, pto = 0) {
   const startMinutes = toMinutes(start);
   const limit = startMinutes + MINUTES_PER_DAY - 1;
 
   for (let m = Math.max(fromMinutes_, startMinutes + 1); m <= limit; m++) {
-    if (optionAt(start, m, settings).hours >= hours - 1e-9) return m;
+    if (optionAt(start, m, settings, pto).hours >= hours - 1e-9) return m;
   }
 
   return null;
@@ -193,13 +195,14 @@ export function projectedAverage(stat, hours, restDays = 0, restHours = 0) {
  * hours, and the other `restDays` office days at the on-pace hours (or at
  * the target when you're already ahead). So "on pace" lands on the target,
  * a shorter day below it, a longer day above it.
- * @param {{ stat: Pick<MonthStat, "total" | "counted"> | null, paceHours: number | null, targetHours: number, restDays?: number }} goals
+ * Today's `pto` counts toward each row's hours, so 4h PTO plus 4h worked is an 8h day.
+ * @param {{ stat: Pick<MonthStat, "total" | "counted"> | null, paceHours: number | null, targetHours: number, restDays?: number, pto?: number }} goals
  * @returns {{ rows: LeaveRow[], next: LeaveOption | null }}
  */
-export function leaveRows(start, nowMinutes, settings, { stat, paceHours, targetHours, restDays = 0 }) {
+export function leaveRows(start, nowMinutes, settings, { stat, paceHours, targetHours, restDays = 0, pto = 0 }) {
   if (!isTime(start)) return { rows: [], next: null };
 
-  const now = optionAt(start, nowMinutes, settings);
+  const now = optionAt(start, nowMinutes, settings, pto);
 
   /** @type {Array<{ kind: LeaveKind, option: LeaveOption }>} */
   const picks = [{ kind: "now", option: now }];
@@ -210,9 +213,9 @@ export function leaveRows(start, nowMinutes, settings, { stat, paceHours, target
   ])) {
     if (hours === null || hours <= now.hours) continue;
 
-    const minute = leaveMinuteFor(start, hours, settings, nowMinutes);
+    const minute = leaveMinuteFor(start, hours, settings, nowMinutes, pto);
 
-    if (minute !== null) picks.push({ kind, option: optionAt(start, minute, settings) });
+    if (minute !== null) picks.push({ kind, option: optionAt(start, minute, settings, pto) });
   }
 
   const restHours = paceHours !== null && paceHours > 0 ? paceHours : targetHours;
@@ -228,7 +231,7 @@ export function leaveRows(start, nowMinutes, settings, { stat, paceHours, target
   }
 
   const nextMinute = nextRoundingStep(nowMinutes, settings);
-  const next = nextMinute === null ? null : optionAt(start, nextMinute, settings);
+  const next = nextMinute === null ? null : optionAt(start, nextMinute, settings, pto);
 
   return {
     rows: [...byTime.values()].sort((a, b) => toMinutes(a.at) - toMinutes(b.at)),

@@ -19,9 +19,9 @@ Screenshots use generated demo data.
 ## Features
 
 - **One-tap punches** with a live clock. Forgot to clock in or out? Set the time instead. Every punch can be undone or adjusted from the confirmation.
-- **Leave-by table** while you're on the clock: leave now, on pace for the month, or after a full day, with today's timesheet hours and your month average for each.
+- **Leave-by table** while you're on the clock: leave now, on pace for the month, or after a full day, with today's timesheet hours (PTO included, so 4h PTO + 4h worked is a full 8h day) and your month average for each.
 - **Forgotten clock-out guard**: a shift left open overnight asks when you left instead of becoming a 20-hour day.
-- **Quick day entry** with Today/Yesterday, your usual times in one tap, and extras (PTO, timesheet, note) tucked under More.
+- **Quick day entry** with Today/Yesterday, your usual times in one tap, PTO hours for a partial day off, and extras (timesheet, hours without times, note) tucked under More.
 - **Day types:** Office, WFH, OOO, Sick and Holiday.
 - **Your entry vs. the official timesheet.** Office days can hold both. Unverified days are marked `*`; a **Matches? / ✓ Matched** toggle on each card (and a weekly review sheet) confirms them. WFH, OOO and Sick days count as verified automatically.
 - **Rounding rules** on a 15-minute grid: Down, Up, Nearest, None, or Custom with a grace window. A **rounding check** shows how well the rules predict the timesheet.

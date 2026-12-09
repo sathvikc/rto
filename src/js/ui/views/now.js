@@ -61,7 +61,9 @@ export function mountNow() {
         const overnight = open.date === toDateKey(now) ? 0 : 1440;
         const elapsed = Math.max(0, (minutesOf(now) + now.getSeconds() / 60 + overnight - toMinutes(open.recorded.start)) / 60);
 
-        view.detailLine = `Started ${formatTime(open.recorded.start)} · ${formatHours(elapsed, 1)} so far ✎`;
+        const pto = open.recorded.pto ? ` + ${formatHours(open.recorded.pto)} PTO` : "";
+
+        view.detailLine = `Started ${formatTime(open.recorded.start)} · ${formatHours(elapsed, 1)} so far${pto} ✎`;
       }
     }),
   );
@@ -103,7 +105,9 @@ export function mountNow() {
         const r = resolveDay(todayDay, settings);
 
         view.statusLine = "Done for today";
-        view.detailLine = `${formatTime(todayDay.recorded.start)} → ${formatTime(todayDay.recorded.end)} · ${formatHours(r.work)}${r.verified ? "" : " *"} ✎`;
+        const pto = r.pto ? ` + ${formatHours(r.pto)} PTO = ${formatHours(r.total)}` : "";
+
+        view.detailLine = `${formatTime(todayDay.recorded.start)} → ${formatTime(todayDay.recorded.end)} · ${formatHours(r.work)}${pto}${r.verified ? "" : " *"} ✎`;
         view.detailStatic = false;
       } else {
         view.statusLine = "Off the clock";
@@ -138,6 +142,7 @@ export function mountNow() {
         paceHours: needed,
         targetHours: settings.target,
         restDays,
+        pto: openDay.recorded?.pto ?? 0,
       });
 
       if (!rows.length) {

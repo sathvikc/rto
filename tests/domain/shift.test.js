@@ -136,6 +136,22 @@ describe("leaveRows", () => {
     );
   });
 
+  test("today's PTO counts toward the day: 4h PTO + 4h worked is a full day", () => {
+    // In 9:00, now 11:00 (2h worked) with 4h PTO: now = 6h, a full 8h day at 13:00.
+    const { rows, next } = leaveRows("09:00", toMinutes("11:00"), settings, { stat, paceHours: null, targetHours: 8, pto: 4 });
+
+    assert.deepEqual(
+      rows.map((r) => [r.kinds.join("+"), r.at, r.out, r.hours]),
+      [
+        ["now", "11:00", "11:00", 6],
+        ["target", "12:50", "13:00", 8],
+      ],
+    );
+
+    assert.equal(rows[1].average, 88 / 11);
+    assert.equal(next?.hours, 6.25);
+  });
+
   test("projectedAverage adds today and the remaining days", () => {
     assert.equal(projectedAverage({ total: 70, counted: 9 }, 10), 8);
     assert.equal(projectedAverage(null, 7.5), 7.5);

@@ -255,6 +255,19 @@ export function mountDayDialog() {
 
       // Keep a holiday's real date when it's edited in place.
       const before = form.editOf ? findDay(form.editOf) : null;
+
+      // Only Office keeps punch times. A partial day off is Office + PTO, so
+      // don't let another day type drop a clock-in (or stop a running clock) unasked.
+      const punch = form.status !== "office" ? before?.recorded?.start : null;
+
+      if (
+        punch &&
+        !window.confirm(
+          `${STATUS_LABEL[form.status]} removes the clock-in at ${formatTime(punch)}${before && isOpen(before) ? " and stops the clock" : ""}. For a partial day off, keep Office and add PTO hours instead. Continue?`,
+        )
+      )
+        return;
+
       const observedFrom = form.status === "holiday" && !moving ? before?.observedFrom : undefined;
 
       saveDay({ date: form.date, status: form.status, recorded, actual, note: form.note, observedFrom }, moving ? form.editOf : null);
