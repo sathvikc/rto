@@ -80,7 +80,10 @@ The app needs no build step. Node 22+ is used for tooling only.
 npm install
 npm start          # http://localhost:8000
 npm run check      # format, lint, type-check, app-shell check, tests
+npm run stamp      # after changing shipped files: update CACHE_NAME in sw.js
 ```
+
+`CACHE_NAME` in `sw.js` is a hash of the shipped files. Any change to them changes `sw.js`, so installed apps pick up the new version and swap their offline cache in one step. `npm run check` fails until the hash is current.
 
 ```
 index.html          markup and dialogs

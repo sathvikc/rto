@@ -9,9 +9,11 @@
  * previous deploy for ten minutes and fill a new cache with old files.
  * `reload` always fetches fresh; `no-cache` revalidates (cheap 304s).
  *
- * Bump CACHE_NAME on every release that changes shipped files.
+ * CACHE_NAME is a hash of the APP_SHELL files, written by `npm run stamp`
+ * and verified by `npm run check:shell`. Never edit it by hand: the browser
+ * installs a new worker only when this file's bytes change.
  */
-const CACHE_NAME = "rto-v9";
+const CACHE_NAME = "rto-505be0741cfd";
 
 const APP_SHELL = [
   "./",

@@ -14,6 +14,7 @@ npm start            # serve at http://localhost:8000
 npm run check        # format check, lint, type-check, app-shell check, tests (what CI runs)
 npm test             # unit tests (node --test)
 npm run format       # apply Prettier
+npm run stamp        # update CACHE_NAME in sw.js after changing shipped files
 ```
 
 Run `npm run check` before every commit.
@@ -62,7 +63,7 @@ Repeated markup is a component, in HTML, JS and CSS alike, so one fix applies ev
 - Render HTML only through the `html` tagged template in `ui/dom.js`. It escapes every interpolation. Don't assign strings to `innerHTML` yourself.
 - Clicks go through `data-action` attributes and `registerActions()` (`ui/actions.js`). Each action name is registered once.
 - Each view exports a `mountX()` that returns a cleanup function (use `createCleanupGroup` from `lume-js/addons`).
-- When you add, rename or remove a shipped file, update `APP_SHELL` in `sw.js`. `npm run check:shell` enforces this. Bump `CACHE_NAME` when files are removed or renamed.
+- When you add, rename or remove a shipped file, update `APP_SHELL` in `sw.js`. `npm run check:shell` enforces this, and also fails when `CACHE_NAME` (a hash of the shipped files) is out of date: run `npm run stamp` after changing any shipped file.
 
 **CSS**
 

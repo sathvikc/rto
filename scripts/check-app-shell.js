@@ -1,9 +1,14 @@
 /**
  * Fails when sw.js APP_SHELL and the files that ship disagree, so the
- * offline cache never misses a module (or lists a deleted one).
- * Usage: node scripts/check-app-shell.js
+ * offline cache never misses a module (or lists a deleted one), and when
+ * CACHE_NAME is not the hash of those files' contents.
+ *
+ * The hash makes any change to a shipped file change sw.js, which is what
+ * makes browsers install the new worker and swap the cache in one go.
+ * Usage: node scripts/check-app-shell.js [--write]  (--write stamps the hash)
  */
-import { readFile, readdir } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -35,6 +40,29 @@ if (missing.length || stale.length) {
   if (missing.length) console.error(`Missing from APP_SHELL in sw.js:\n  ${missing.join("\n  ")}`);
   if (stale.length) console.error(`Listed in APP_SHELL but not found:\n  ${stale.join("\n  ")}`);
 
+  process.exit(1);
+}
+
+const hash = createHash("sha256");
+
+for (const file of [...listed].filter((f) => f !== "./").sort()) {
+  hash.update(`${file}\0`);
+  hash.update(await readFile(join(root, file)));
+}
+
+const expected = `rto-${hash.digest("hex").slice(0, 12)}`;
+const CACHE_LINE = /const CACHE_NAME = "[^"]*";/;
+
+if (!CACHE_LINE.test(sw)) {
+  console.error('sw.js has no `const CACHE_NAME = "...";` line.');
+  process.exit(1);
+}
+
+if (process.argv.includes("--write")) {
+  await writeFile(join(root, "sw.js"), sw.replace(CACHE_LINE, `const CACHE_NAME = "${expected}";`));
+  console.log(`CACHE_NAME stamped: ${expected}`);
+} else if (!sw.includes(`const CACHE_NAME = "${expected}";`)) {
+  console.error(`CACHE_NAME in sw.js is out of date (shipped files changed). Run: npm run stamp`);
   process.exit(1);
 }
 
