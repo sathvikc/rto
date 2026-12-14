@@ -65,3 +65,19 @@ export function describeRule(rule) {
       return "is not rounded";
   }
 }
+
+/**
+ * The quarter hours a raw time can land on: the one before and the one
+ * after ("16:23" -> ["16:15", "16:30"]). A time on the quarter is its own
+ * only choice.
+ * @param {string} time "HH:MM"
+ * @returns {string[]}
+ */
+export function quarterChoices(time) {
+  const minutes = toMinutes(time);
+  const past = minutes % STEP_MINUTES;
+
+  if (past === 0) return [time];
+
+  return [fromMinutes(minutes - past), fromMinutes(minutes - past + STEP_MINUTES)];
+}

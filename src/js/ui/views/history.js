@@ -67,6 +67,17 @@ function dayCard(day, settings, today) {
       html`<span class="text-ok">✓ Timesheet</span
         >${punchedDiffers && rec && ` · you punched ${formatTime(rec.start)} → ${formatTime(rec.end)}`}`,
     );
+
+    // Where the timesheet didn't round the way the rules predict.
+    if (rec && isTime(rec.start) && isTime(rec.end)) {
+      const p = predictEntry(rec, settings);
+
+      const off = [p?.start !== act.start && `in ${formatTime(p?.start)}`, p?.end !== act.end && `out ${formatTime(p?.end)}`].filter(
+        Boolean,
+      );
+
+      if (off.length) details.push(html`<span class="text-star">Not as predicted (${off.join(", ")})</span>`);
+    }
   } else if (rec && isTime(rec.start) && isTime(rec.end)) {
     const p = predictEntry(rec, settings);
 

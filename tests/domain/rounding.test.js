@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { describeRule, graceOf, roundTime } from "../../src/js/domain/rounding.js";
+import { describeRule, graceOf, quarterChoices, roundTime } from "../../src/js/domain/rounding.js";
 
 describe("roundTime", () => {
   test("custom grace 4: 4:16-4:19 round down, 4:20+ round up", () => {
@@ -36,4 +36,11 @@ describe("graceOf", () => {
 
 test("describeRule is plain English", () => {
   assert.match(describeRule({ mode: "custom", grace: 4 }), /4 min past the quarter/);
+});
+
+test("quarterChoices: the quarter before and after, or the time itself", () => {
+  assert.deepEqual(quarterChoices("16:23"), ["16:15", "16:30"]);
+  assert.deepEqual(quarterChoices("08:53"), ["08:45", "09:00"]);
+  assert.deepEqual(quarterChoices("16:30"), ["16:30"]);
+  assert.deepEqual(quarterChoices("23:50"), ["23:45", "00:00"]);
 });

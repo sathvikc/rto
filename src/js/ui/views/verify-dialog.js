@@ -1,12 +1,13 @@
 /** "Check against timesheet" sheet: confirm unverified days in bulk or one by one. */
-import { effect } from "lume-js";
+import { effect, state } from "lume-js";
 import { createCleanupGroup } from "lume-js/addons";
 import { STATUS_LABEL } from "../../domain/constants.js";
 import { predictEntry, resolveDay } from "../../domain/days.js";
-import { isTime } from "../../domain/time.js";
+import { quarterChoices } from "../../domain/rounding.js";
+import { isTime, spanHours } from "../../domain/time.js";
 import { formatDay, formatHours, formatTime, plural } from "../../lib/format.js";
 import { model } from "../../state/model.js";
-import { data, verifyAsPredicted } from "../../state/store.js";
+import { data, verifyAsPredicted, verifyWithTimes } from "../../state/store.js";
 import { registerActions } from "../actions.js";
 import { closeDialogs, openDialog } from "../dialogs.js";
 import { actionButton, DAY_BUTTON, editDayButton } from "../components/button.js";
@@ -14,24 +15,74 @@ import { byId, html, render } from "../dom.js";
 
 /** @import { Day, Settings } from "../../domain/types.js" */
 
+/** @typedef {{ start: string, end: string }} Pick */
+
+/**
+ * A day with both punch times: the timesheet times can be picked.
+ * @param {Day} day
+ * @returns {day is Day & { recorded: { start: string, end: string } }}
+ */
+const punched = (day) => !!day.recorded && isTime(day.recorded.start) && isTime(day.recorded.end);
+
 /**
  * @param {Day} day
  * @param {Settings} settings
  */
 function summary(day, settings) {
   const r = resolveDay(day, settings);
-  const rec = day.recorded;
 
   if (day.status !== "office") return html`${STATUS_LABEL[day.status]}${r.pto !== null && ` · PTO ${formatHours(r.pto)}`}`;
 
-  if (rec && isTime(rec.start) && isTime(rec.end)) {
-    const p = predictEntry(rec, settings);
+  return html`${r.total === null ? "No hours" : formatHours(r.total, 1)}`;
+}
 
-    return html`${formatTime(p?.start)} → ${formatTime(p?.end)} · <strong>${formatHours(p?.hours, 1)}</strong><br />
-      <span class="caption">you: ${formatTime(rec.start)} → ${formatTime(rec.end)}</span>`;
-  }
+/**
+ * Pick which quarter hour the timesheet shows for one end of the day.
+ * @param {string} date
+ * @param {"in" | "out"} side
+ * @param {string} raw     Your punch.
+ * @param {string} picked
+ */
+const pickSeg = (date, side, raw, picked) =>
+  html`<div class="seg verify-pick__seg" role="group" aria-label="Timesheet ${side === "in" ? "clock-in" : "clock-out"}">
+    ${quarterChoices(raw).map((t) =>
+      actionButton(formatTime(t), "pick-time", { className: "seg__btn", date, value: `${side}|${t}`, pressed: t === picked }),
+    )}
+  </div>`;
 
-  return html`${r.total === null ? "No hours" : formatHours(r.total)}`;
+/**
+ * Row for a punched day: your times, the timesheet times to pick, and
+ * whether they're what the rounding rules predicted.
+ * @param {Day & { recorded: { start: string, end: string } }} day
+ * @param {Settings} settings
+ * @param {Pick} pick
+ */
+function punchedRow(day, settings, pick) {
+  const rec = day.recorded;
+  const p = /** @type {Pick} */ (predictEntry(rec, settings));
+  const hours = spanHours(pick.start, pick.end);
+  const off = [pick.start !== p.start && `in ${formatTime(p.start)}`, pick.end !== p.end && `out ${formatTime(p.end)}`].filter(Boolean);
+
+  return html`<li class="stack verify-list__row">
+    <div class="cluster cluster--between">
+      <div class="verify-list__info">
+        <strong>${formatDay(day.date, { year: false })}</strong>
+        <p class="caption">You: ${formatTime(rec.start)} → ${formatTime(rec.end)}</p>
+      </div>
+      <div class="cluster">
+        ${editDayButton(day.date)}
+        ${actionButton(off.length ? "Save" : "Matches", "verify-pick", { className: `${DAY_BUTTON} btn--primary`, date: day.date })}
+      </div>
+    </div>
+    <div class="verify-pick">
+      <span class="caption">Timesheet in</span>${pickSeg(day.date, "in", rec.start, pick.start)}
+      <span class="caption">Timesheet out</span>${pickSeg(day.date, "out", rec.end, pick.end)}
+    </div>
+    <p class="caption">
+      <strong>${formatHours(hours, 1)}</strong> ·
+      ${off.length ? html`<span class="text-star">Not as predicted (${off.join(", ")})</span>` : "as predicted"}
+    </p>
+  </li>`;
 }
 
 export function mountVerifyDialog() {
@@ -39,10 +90,23 @@ export function mountVerifyDialog() {
   const dialog = byId("verify-dialog", HTMLDialogElement);
   const body = byId("verify-body");
 
+  /** Times picked so far, by date. Defaults to the prediction. */
+  const picks = state({ byDate: /** @type {Record<string, Pick>} */ ({}) });
+
+  /** @param {Day} day @returns {Pick | null} */
+  const pickFor = (day) => {
+    if (!punched(day)) return null;
+
+    const p = /** @type {Pick} */ (predictEntry(day.recorded, data.settings));
+
+    return picks.byDate[day.date] ?? { start: p.start, end: p.end };
+  };
+
   group.add(
     effect(() => {
       const { toVerify, coverage, laterUnverified, missing } = model;
       const { settings } = data;
+      const chosen = picks.byDate;
 
       if (!coverage) return;
 
@@ -79,34 +143,66 @@ export function mountVerifyDialog() {
       render(
         body,
         html`<p class="field__hint">
-            Timesheet through <strong>${through}</strong>. Tap <strong>Matches</strong> when it shows the predicted values, or
-            <strong>Edit</strong> to type what it really says. Differences feed the rounding check in Settings.
+            Timesheet through <strong>${through}</strong>. Pick the in and out times it shows, starting from the predicted ones. Your own
+            punch is kept, so a day the timesheet rounded differently stays visible in History and the rounding check.
           </p>
           <ul class="stack verify-list">
-            ${toVerify.map(
-              (day) =>
-                html`<li class="cluster cluster--between verify-list__row">
-                  <div class="verify-list__info">
-                    <strong>${formatDay(day.date, { year: false })}</strong>
-                    <p class="text-small">${summary(day, settings)}</p>
-                  </div>
-                  <div class="cluster">
-                    ${editDayButton(day.date)}
-                    ${actionButton("Matches", "verify-day", { className: `${DAY_BUTTON} btn--primary`, date: day.date })}
-                  </div>
-                </li>`,
-            )}
+            ${toVerify.map((day) => {
+              const pick = punched(day) ? (chosen[day.date] ?? pickFor(day)) : null;
+
+              return pick && punched(day)
+                ? punchedRow(day, settings, pick)
+                : html`<li class="cluster cluster--between verify-list__row">
+                    <div class="verify-list__info">
+                      <strong>${formatDay(day.date, { year: false })}</strong>
+                      <p class="text-small">${summary(day, settings)}</p>
+                    </div>
+                    <div class="cluster">
+                      ${editDayButton(day.date)}
+                      ${actionButton("Matches", "verify-day", { className: `${DAY_BUTTON} btn--primary`, date: day.date })}
+                    </div>
+                  </li>`;
+            })}
           </ul>
-          ${actionButton(`All ${toVerify.length} match the timesheet`, "verify-all", { className: "btn btn--primary btn--block" })}
-          ${missingSection}`,
+          ${actionButton(`Save all ${toVerify.length}`, "verify-all", { className: "btn btn--primary btn--block" })} ${missingSection}`,
       );
     }),
   );
 
   registerActions({
     "open-verify": () => openDialog(dialog),
+    "pick-time": (el) => {
+      const date = el.dataset.date ?? "";
+      const [side, time] = (el.dataset.value ?? "").split("|");
+      const day = model.toVerify.find((d) => d.date === date);
+      const current = day && pickFor(day);
+
+      if (!current || !time) return;
+
+      picks.byDate = { ...picks.byDate, [date]: side === "in" ? { ...current, start: time } : { ...current, end: time } };
+    },
+    "verify-pick": (el) => {
+      const day = model.toVerify.find((d) => d.date === el.dataset.date);
+      const pick = day && pickFor(day);
+
+      if (day && pick) verifyWithTimes([{ date: day.date, ...pick }]);
+    },
     "verify-all": () => {
-      verifyAsPredicted(model.toVerify.map((d) => d.date));
+      const others = model.toVerify.filter((d) => !punched(d)).map((d) => d.date);
+
+      /** @type {Array<Pick & { date: string }>} */
+      const chosenAll = [];
+
+      for (const day of model.toVerify) {
+        const pick = pickFor(day);
+
+        if (pick) chosenAll.push({ date: day.date, ...pick });
+      }
+
+      if (others.length) verifyAsPredicted(others);
+      if (chosenAll.length) verifyWithTimes(chosenAll);
+
+      picks.byDate = {};
       closeDialogs();
     },
   });

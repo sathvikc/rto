@@ -15,7 +15,7 @@ import { toDateKey } from "../domain/dates.js";
 import { EMPTY_ENTRY, isOpen, predictEntry, unmatchDay, unverifyFuture } from "../domain/days.js";
 import { buildBackup, mergeDays, parseImport } from "../domain/backup.js";
 import { copyHolidays, holidaysAsDays, placeHoliday } from "../domain/holidays.js";
-import { fromMinutes, round2, timeOf, toMinutes } from "../domain/time.js";
+import { fromMinutes, round2, spanHours, timeOf, toMinutes } from "../domain/time.js";
 import { deleteDocument, loadDocument, requestPersistence, saveDocument } from "./persistence.js";
 import { formatTime } from "../lib/format.js";
 
@@ -401,6 +401,45 @@ export function verifyAsPredicted(dates) {
 
   data.days = data.days.map((d) => (set.has(d.date) && !d.actual ? { ...d, actual: predictedTimesheet(d.recorded), updatedAt: at } : d));
   toast(dates.length === 1 ? "Marked as matching the timesheet" : `${dates.length} days marked as matching`);
+}
+
+/**
+ * Confirm days with the in/out times the timesheet shows, which may differ
+ * from the prediction. Your own punch is kept, so the difference stays
+ * visible (History, and the rounding check in Settings).
+ * @param {Array<{ date: string, start: string, end: string }>} picks
+ */
+export function verifyWithTimes(picks) {
+  const byDate = new Map(picks.map((p) => [p.date, p]));
+  const at = new Date().toISOString();
+  let off = 0;
+
+  data.days = data.days.map((d) => {
+    const pick = byDate.get(d.date);
+
+    if (!pick || d.actual) return d;
+
+    const predicted = predictedTimesheet(d.recorded);
+    const span = spanHours(pick.start, pick.end);
+
+    if (pick.start !== predicted.start || pick.end !== predicted.end) off++;
+
+    return {
+      ...d,
+      actual: { start: pick.start, end: pick.end, hours: span === null ? null : round2(span), pto: d.recorded?.pto ?? null },
+      updatedAt: at,
+    };
+  });
+
+  const n = picks.length;
+
+  toast(
+    off
+      ? `${n === 1 ? "Saved" : `${n} days saved`} · ${off} not as predicted`
+      : n === 1
+        ? "Marked as matching the timesheet"
+        : `${n} days marked as matching`,
+  );
 }
 
 /**
