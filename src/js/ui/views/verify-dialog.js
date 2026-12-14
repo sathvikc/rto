@@ -11,6 +11,7 @@ import { data, verifyAsPredicted, verifyWithTimes } from "../../state/store.js";
 import { registerActions } from "../actions.js";
 import { closeDialogs, openDialog } from "../dialogs.js";
 import { actionButton, DAY_BUTTON, editDayButton } from "../components/button.js";
+import { addDayList } from "../components/add-day-list.js";
 import { byId, html, render } from "../dom.js";
 
 /** @import { Day, Settings } from "../../domain/types.js" */
@@ -120,15 +121,7 @@ export function mountVerifyDialog() {
         missing.length > 0 &&
         html`<h3 class="verify-section">Not entered</h3>
           <p class="field__hint">Weekdays with nothing logged count as absent. Add them, or mark them WFH, OOO or PCO.</p>
-          <ul class="stack verify-list">
-            ${missing.map(
-              (date) =>
-                html`<li class="cluster cluster--between verify-list__row">
-                  <strong>${formatDay(date, { year: false })}</strong>
-                  ${actionButton("Add", "fill-day", { className: `${DAY_BUTTON} btn--primary`, date })}
-                </li>`,
-            )}
-          </ul>`;
+          ${addDayList(missing)}`;
 
       if (!toVerify.length) {
         render(

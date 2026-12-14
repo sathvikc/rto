@@ -1,5 +1,5 @@
 /** History tab: month picker and that month's summary. */
-import { batch, effect, state } from "lume-js";
+import { batch, effect } from "lume-js";
 import { createCleanupGroup } from "lume-js/addons";
 import { groupKey } from "../../domain/dates.js";
 import { weekdayBreakdown } from "../../domain/stats.js";
@@ -13,6 +13,7 @@ import { actionButton } from "../components/button.js";
 import { selectOptions } from "../components/select-options.js";
 import { starNote, unverifiedMark } from "../components/star.js";
 import { byId, html, render } from "../dom.js";
+import { openMissingDays } from "./missing-dialog.js";
 
 export function mountMonthSummary() {
   const group = createCleanupGroup();
@@ -20,15 +21,16 @@ export function mountMonthSummary() {
   const summary = byId("month-summary");
   const viewToggle = byId("data-view");
 
-  /** Whether the "Not available" days are listed. */
-  const view = state({ showMissing: false });
-
   registerActions({
     "data-view": (el) => {
       ui.verifiedOnly = el.dataset.value === "verified";
     },
-    "toggle-missing": () => {
-      view.showMissing = !view.showMissing;
+    "show-missing": () => {
+      const { selKey, coverage } = model;
+      const { days, settings } = data;
+      const upTo = ui.verifiedOnly ? coverage : ui.today;
+
+      openMissingDays(selKey, weekdayBreakdown(days, settings, upTo, (d) => groupKey(d, settings.grouping) === selKey).missing);
     },
   });
 
@@ -88,7 +90,6 @@ export function mountMonthSummary() {
 
       // Day types over the month's weekdays: the same days presence counts.
       const b = weekdayBreakdown(data.days, settings, verifiedOnly ? coverage : ui.today, (date) => groupKey(date, grouping) === selKey);
-      const showMissing = view.showMissing && b.missing.length > 0;
 
       const verdict =
         st?.avg == null
@@ -120,18 +121,11 @@ export function mountMonthSummary() {
                     label: "Not available",
                     value: b.missing.length,
                     className: "text-star",
-                    action: "toggle-missing",
-                    pressed: showMissing,
+                    action: "show-missing",
                   },
                 ]
               : []),
           ])}
-          ${
-            showMissing &&
-            html`<ul class="day-list text-small" aria-label="Not available days">
-              ${b.missing.map((date) => html`<li>${formatDay(date, { year: false })}</li>`)}
-            </ul>`
-          }
           ${!!st?.denom && html`<p class="caption">${st.present} of ${st.denom} weekdays present in the weeks logged.</p>`}
           ${
             !!st?.unverified &&

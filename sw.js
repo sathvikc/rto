@@ -13,7 +13,7 @@
  * and verified by `npm run check:shell`. Never edit it by hand: the browser
  * installs a new worker only when this file's bytes change.
  */
-const CACHE_NAME = "rto-bdcc0df126dc";
+const CACHE_NAME = "rto-316a2d8c28a5";
 
 const APP_SHELL = [
   "./",
@@ -53,6 +53,7 @@ const APP_SHELL = [
   "src/js/ui/tabs.js",
   "src/js/ui/theme.js",
   "src/js/ui/updates.js",
+  "src/js/ui/components/add-day-list.js",
   "src/js/ui/components/badge.js",
   "src/js/ui/components/banner.js",
   "src/js/ui/components/bar-chart.js",
@@ -75,6 +76,7 @@ const APP_SHELL = [
   "src/js/ui/views/settings.js",
   "src/js/ui/views/toast.js",
   "src/js/ui/views/verify-dialog.js",
+  "src/js/ui/views/missing-dialog.js",
   "vendor/lume-js/index.mjs",
   "vendor/lume-js/addons.mjs",
   "vendor/lume-js/handlers.mjs",

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { addDayList } from "../../src/js/ui/components/add-day-list.js";
 import { badge } from "../../src/js/ui/components/badge.js";
 import { actionButton, button } from "../../src/js/ui/components/button.js";
 import { emptyState } from "../../src/js/ui/components/empty-state.js";
@@ -91,5 +92,15 @@ describe("badge", () => {
   it("adds the tone modifier only when given", () => {
     assert.equal(flat(badge("Today")), '<span class="badge">Today</span>');
     assert.equal(flat(badge("WFH", "wfh")), '<span class="badge badge--wfh">WFH</span>');
+  });
+});
+
+describe("addDayList", () => {
+  it("renders a row with an Add button per date, in the given order", () => {
+    const out = flat(addDayList(["2026-11-18", "2026-11-05"]));
+
+    assert.equal((out.match(/data-action="fill-day"/g) ?? []).length, 2);
+    assert.match(out, /data-date="2026-11-18"/);
+    assert.ok(out.indexOf("Nov 18") < out.indexOf("Nov 5"));
   });
 });
