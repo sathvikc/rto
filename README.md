@@ -22,7 +22,7 @@ Screenshots use generated demo data.
 - **Leave-by table** while you're on the clock: leave now, on pace for the month, or after a full day, with today's timesheet hours (PTO included, so 4h PTO + 4h worked is a full 8h day) and your month average for each.
 - **Forgotten clock-out guard**: a shift left open overnight asks when you left instead of becoming a 20-hour day.
 - **Quick day entry** with Today/Yesterday, your usual times in one tap, PTO hours for a partial day off, and extras (timesheet, hours without times, note) tucked under More.
-- **Day types:** Office, WFH, OOO, Sick and Holiday.
+- **Day types:** Office, WFH, OOO, PCO (paid caregiver leave), Sick and Holiday.
 - **Your entry vs. the official timesheet.** Office days can hold both. Unverified days are marked `*`; a **Matches? / ✓ Matched** toggle on each card (and a weekly review sheet) confirms them. WFH, OOO and Sick days count as verified automatically.
 - **Rounding rules** on a 15-minute grid: Down, Up, Nearest, None, or Custom with a grace window. A **rounding check** shows how well the rules predict the timesheet.
 - **Company holidays** are days in your history (type Holiday), so changing next year's list never rewrites the past. Add them in Settings with a date picker, or copy last year's and adjust the dates. Weekend holidays are observed on the nearest weekday (Sat → Fri, Sun → Mon).

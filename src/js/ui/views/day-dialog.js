@@ -21,6 +21,7 @@ const STATUS_HINT = {
   office: "Counts toward presence and your average (work + PTO).",
   wfh: "Presence 0. Not counted in your average.",
   ooo: "Full day out: presence 1, not counted in your average. Working part of the day? Choose Office and add PTO instead.",
+  pco: "Paid caregiver leave: like OOO. Presence 1, not counted in your average. Partial day? Choose Office and add PTO.",
   sick: "Sick day: presence 1 only with PTO hours (no hours = absent, like the timesheet). Not counted in your average.",
   holiday: "Company holiday: counts as present, left out of your average. Put its name in the note.",
 };
@@ -144,8 +145,11 @@ export function mountDayDialog() {
     }),
   );
 
-  /** @param {string | null} date  null = new entry for today */
-  function open(date) {
+  /**
+   * @param {string | null} date  null = new entry
+   * @param {string} [newDate]    Date for a new entry (default: today, or yesterday once today is logged).
+   */
+  function open(date, newDate) {
     const day = date ? findDay(date) : null;
     const r = day?.recorded;
     const a = day?.actual;
@@ -161,7 +165,7 @@ export function mountDayDialog() {
       saveLabel: day ? "Save changes" : "Save day",
       moreOpen: hasExtras,
       editOf: day?.date ?? null,
-      date: day?.date ?? defaultDate,
+      date: day?.date ?? newDate ?? defaultDate,
       status: day?.status ?? "office",
       rStart: r?.start ?? "",
       rEnd: r?.end ?? "",
@@ -328,6 +332,15 @@ export function mountDayDialog() {
     "edit-day": (el) => {
       closeDialogs();
       open(el.dataset.date ?? null);
+    },
+    // A day with nothing logged: edit its blank record, or start a new one on that date.
+    "fill-day": (el) => {
+      const date = el.dataset.date ?? ui.today;
+
+      closeDialogs();
+
+      if (findDay(date)) open(date);
+      else open(null, date);
     },
     "day-date": (el) => pickDate(el.dataset.value ?? ui.today),
     "set-pto": (el) => {

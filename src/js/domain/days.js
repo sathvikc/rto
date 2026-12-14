@@ -72,7 +72,7 @@ export function resolveDay(day, settings) {
 export const countsInAverage = (day, r) => day.status !== "wfh" && day.status !== "holiday" && r.work !== null;
 
 /**
- * Matches the official dashboard: WFH = 0. OOO and Holiday = 1. Sick = 1
+ * Matches the official dashboard: WFH = 0. OOO, PCO and Holiday = 1. Sick = 1
  * only with PTO hours (a sick day with no hours never reaches the
  * timesheet, so it reads as absent). Office = 1 when the day has hours,
  * PTO or an open punch, else 0.
@@ -82,14 +82,14 @@ export const countsInAverage = (day, r) => day.status !== "wfh" && day.status !=
  */
 export function presenceOf(day, r) {
   if (day.status === "wfh") return 0;
-  if (day.status === "ooo" || day.status === "holiday") return 1;
+  if (day.status === "ooo" || day.status === "pco" || day.status === "holiday") return 1;
   if (day.status === "sick") return r.pto !== null ? 1 : 0;
 
   return r.work !== null || r.pto !== null || r.open ? 1 : 0;
 }
 
 /**
- * Confirmed against the timesheet. WFH, OOO and Sick days need no check:
+ * Confirmed against the timesheet. Non-office days need no check:
  * they count as verified automatically.
  * @param {Day} day
  */

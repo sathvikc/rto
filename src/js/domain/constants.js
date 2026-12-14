@@ -4,10 +4,10 @@
 export const STEP_MINUTES = 15;
 
 /** @type {readonly DayStatus[]} */
-export const STATUSES = Object.freeze(["office", "wfh", "ooo", "sick", "holiday"]);
+export const STATUSES = Object.freeze(["office", "wfh", "ooo", "pco", "sick", "holiday"]);
 
 /** @type {Readonly<Record<DayStatus, string>>} */
-export const STATUS_LABEL = Object.freeze({ office: "Office", wfh: "WFH", ooo: "OOO", sick: "Sick", holiday: "Holiday" });
+export const STATUS_LABEL = Object.freeze({ office: "Office", wfh: "WFH", ooo: "OOO", pco: "PCO", sick: "Sick", holiday: "Holiday" });
 
 const WEDNESDAY = 3;
 

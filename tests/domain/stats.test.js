@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { DEFAULT_SETTINGS } from "../../src/js/domain/constants.js";
 import { isVerified } from "../../src/js/domain/days.js";
-import { combineStats, monthlyStats, neededAverage, workdaysLeft, workdaysLeftDates } from "../../src/js/domain/stats.js";
+import { combineStats, monthlyStats, neededAverage, weekdayBreakdown, workdaysLeft, workdaysLeftDates } from "../../src/js/domain/stats.js";
 import { office, plain } from "../helpers.js";
 
 const settings = DEFAULT_SETTINGS;
@@ -139,4 +139,45 @@ test("dashboard view: verified days up to the timesheet coverage, presence count
 
   // Week of Nov 15 only: Mon-Fri = 5 weekdays, 2 verified present.
   assert.deepEqual([st.counted, st.present, st.denom, st.presencePct], [2, 2, 5, 40]);
+});
+
+describe("weekdayBreakdown", () => {
+  const pto = (
+    /** @type {string} */ date,
+    /** @type {import("../../src/js/domain/types.js").DayStatus} */ status,
+    /** @type {number} */ hours,
+  ) => ({
+    ...plain(date, status),
+    recorded: { start: null, end: null, hours: null, pto: hours },
+  });
+
+  test("counts each day type and lists the gaps in logged weeks", () => {
+    const days = [
+      office("2026-11-02", "09:00", "17:00"),
+      plain("2026-11-03", "wfh"),
+      pto("2026-11-04", "ooo", 8),
+      plain("2026-11-06", "office"),
+      plain("2026-11-09", "pco"),
+      plain("2026-11-10", "sick"),
+      plain("2026-11-11", "holiday"),
+      { ...office("2026-11-12", "09:00", "13:00"), recorded: { start: "09:00", end: "13:00", hours: null, pto: 4 } },
+    ];
+
+    const b = weekdayBreakdown(days, settings, "2026-11-13");
+
+    assert.deepEqual(
+      [b.workdays, b.present, b.office, b.wfh, b.ooo, b.pco, b.sick, b.holiday, b.ptoDays, b.ptoHours],
+      [10, 5, 2, 1, 1, 1, 1, 1, 2, 12],
+    );
+
+    assert.deepEqual(b.missing, ["2026-11-05", "2026-11-06", "2026-11-13"]);
+  });
+
+  test("respects the range and skips weeks with nothing logged", () => {
+    const days = [office("2026-11-02", "09:00", "17:00"), office("2026-11-16", "09:00", "17:00")];
+
+    const b = weekdayBreakdown(days, settings, "2026-11-20", (d) => d >= "2026-11-03" && d <= "2026-11-20");
+
+    assert.deepEqual([b.workdays, b.office, b.missing.length], [5, 1, 4]);
+  });
 });

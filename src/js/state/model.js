@@ -8,10 +8,10 @@
  */
 /** @import { Day, MonthStat } from "../domain/types.js" */
 import { batch, effect, state } from "lume-js";
-import { groupKey } from "../domain/dates.js";
+import { addDays, groupKey } from "../domain/dates.js";
 import { isOpen, isVerified, needsVerification } from "../domain/days.js";
 import { isStaleShift, usualTimes } from "../domain/shift.js";
-import { monthlyStats, neededAverage, workdaysLeftDates } from "../domain/stats.js";
+import { monthlyStats, neededAverage, weekdayBreakdown, workdaysLeftDates } from "../domain/stats.js";
 import { timesheetCoverage } from "../domain/verification.js";
 import { data, ui } from "./store.js";
 
@@ -32,6 +32,7 @@ import { data, ui } from "./store.js";
  * @property {string} coverage              Last date the latest timesheet covers.
  * @property {Day[]} toVerify               Oldest first.
  * @property {number} laterUnverified       Unverified days after the coverage date.
+ * @property {string[]} missing             Weekdays with nothing logged, this month and last, up to yesterday. Newest first.
  * @property {Day | null} todayDay
  * @property {Day | null} openDay
  * @property {Day | null} todayHoliday     Today, when it's a company holiday.
@@ -56,6 +57,7 @@ const initialModel = {
   coverage: "",
   toVerify: [],
   laterUnverified: 0,
+  missing: [],
   todayDay: null,
   openDay: null,
   todayHoliday: null,
@@ -98,6 +100,18 @@ effect(() => {
   const todayDay = days.find((d) => d.date === today) ?? null;
   const toVerify = unverified.filter((d) => d.date <= coverage).reverse();
 
+  // Gaps to fill in: this month and last, so old history doesn't nag.
+  const [y, mo] = currentKey.split("-").map(Number);
+  const prevKey = mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`;
+
+  const recent = (/** @type {string} */ date) => {
+    const key = groupKey(date, settings.grouping);
+
+    return key === currentKey || key === prevKey;
+  };
+
+  const missing = weekdayBreakdown(days, settings, addDays(today, -1), recent).missing.reverse();
+
   batch(() => {
     Object.assign(model, {
       stats,
@@ -115,6 +129,7 @@ effect(() => {
       coverage,
       toVerify,
       laterUnverified: unverified.length - toVerify.length,
+      missing,
       todayDay,
       openDay: days.find(isOpen) ?? null,
       todayHoliday: todayDay?.status === "holiday" ? todayDay : null,

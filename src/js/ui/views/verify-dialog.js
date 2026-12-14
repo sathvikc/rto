@@ -41,7 +41,7 @@ export function mountVerifyDialog() {
 
   group.add(
     effect(() => {
-      const { toVerify, coverage, laterUnverified } = model;
+      const { toVerify, coverage, laterUnverified, missing } = model;
       const { settings } = data;
 
       if (!coverage) return;
@@ -52,8 +52,26 @@ export function mountVerifyDialog() {
         laterUnverified > 0 &&
         ` ${plural(laterUnverified, "newer day")} ${laterUnverified === 1 ? "is" : "are"} waiting for the next timesheet.`;
 
+      const missingSection =
+        missing.length > 0 &&
+        html`<h3 class="verify-section">Not entered</h3>
+          <p class="field__hint">Weekdays with nothing logged count as absent. Add them, or mark them WFH, OOO or PCO.</p>
+          <ul class="stack verify-list">
+            ${missing.map(
+              (date) =>
+                html`<li class="cluster cluster--between verify-list__row">
+                  <strong>${formatDay(date, { year: false })}</strong>
+                  ${actionButton("Add", "fill-day", { className: `${DAY_BUTTON} btn--primary`, date })}
+                </li>`,
+            )}
+          </ul>`;
+
       if (!toVerify.length) {
-        render(body, html`<p class="text-dim">Nothing to check. Days through ${through} are verified.${later}</p>`);
+        render(
+          body,
+          html`<p class="text-dim">Nothing to check. Days through ${through} are verified.${later}</p>
+            ${missingSection}`,
+        );
 
         return;
       }
@@ -79,7 +97,8 @@ export function mountVerifyDialog() {
                 </li>`,
             )}
           </ul>
-          ${actionButton(`All ${toVerify.length} match the timesheet`, "verify-all", { className: "btn btn--primary btn--block" })}`,
+          ${actionButton(`All ${toVerify.length} match the timesheet`, "verify-all", { className: "btn btn--primary btn--block" })}
+          ${missingSection}`,
       );
     }),
   );

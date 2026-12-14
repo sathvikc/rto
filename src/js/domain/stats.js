@@ -58,43 +58,93 @@ export function monthlyStats(days, settings, today) {
         }
       }
 
-      let denom = 0;
-      let present = 0;
-      let wfh = 0;
-      const weeks = new Set(rows.filter((d) => d.date <= today && d.status !== "holiday").map((d) => startOfWeekSunday(d.date)));
-
-      for (const sunday of weeks) {
-        for (let i = 1; i <= 5; i++) {
-          const date = addDays(sunday, i);
-
-          if (date > today || groupKey(date, settings.grouping) !== key) continue;
-
-          const rec = resolved.get(date);
-
-          denom++;
-
-          if (rec) {
-            present += presenceOf(rec.day, rec.r);
-
-            if (rec.day.status === "wfh") wfh++;
-          }
-        }
-      }
+      const b = weekdayBreakdown(rows, settings, today, (date) => groupKey(date, settings.grouping) === key);
 
       return {
         key,
         total,
         counted,
         avg: counted ? total / counted : null,
-        present,
-        denom,
-        wfh,
-        presencePct: denom ? Math.min(100, Math.round((present / denom) * 100)) : null,
+        present: b.present,
+        denom: b.workdays,
+        wfh: b.wfh,
+        presencePct: b.workdays ? Math.min(100, Math.round((b.present / b.workdays) * 100)) : null,
         unverified,
         unverifiedAvg,
         partial: key === currentKey,
       };
     });
+}
+
+/**
+ * @typedef {object} Breakdown
+ * @property {number} workdays  Weekdays counted (the presence denominator).
+ * @property {number} present
+ * @property {number} office    Office days with hours, PTO or an open punch.
+ * @property {number} wfh
+ * @property {number} ooo
+ * @property {number} pco
+ * @property {number} sick
+ * @property {number} holiday
+ * @property {number} ptoDays   Days with PTO hours, full or partial.
+ * @property {number} ptoHours
+ * @property {string[]} missing Weekdays with nothing logged (no record, or a blank Office day), oldest first.
+ */
+
+/**
+ * What each weekday was, over the Mon-Fri days of the weeks that have at
+ * least one non-holiday record, up to `today`, that pass `inRange`. These
+ * are the days presence is counted over: a missing day counts as absent.
+ * A week with nothing logged is skipped, like the official dashboard.
+ *
+ * @param {Day[]} days
+ * @param {Settings} settings
+ * @param {string} today
+ * @param {(date: string) => boolean} [inRange]
+ * @returns {Breakdown}
+ */
+export function weekdayBreakdown(days, settings, today, inRange = () => true) {
+  const byDate = new Map(days.map((d) => [d.date, d]));
+
+  const weeks = [
+    ...new Set(days.filter((d) => d.date <= today && d.status !== "holiday" && inRange(d.date)).map((d) => startOfWeekSunday(d.date))),
+  ].sort();
+
+  /** @type {Breakdown} */
+  const b = { workdays: 0, present: 0, office: 0, wfh: 0, ooo: 0, pco: 0, sick: 0, holiday: 0, ptoDays: 0, ptoHours: 0, missing: [] };
+
+  for (const sunday of weeks) {
+    for (let i = 1; i <= 5; i++) {
+      const date = addDays(sunday, i);
+
+      if (date > today || !inRange(date)) continue;
+
+      b.workdays++;
+
+      const day = byDate.get(date);
+
+      if (!day) {
+        b.missing.push(date);
+        continue;
+      }
+
+      const r = resolveDay(day, settings);
+      const present = presenceOf(day, r);
+
+      b.present += present;
+
+      if (r.pto !== null && r.pto > 0) {
+        b.ptoDays++;
+        b.ptoHours += r.pto;
+      }
+
+      if (day.status !== "office") b[day.status]++;
+      else if (present) b.office++;
+      else b.missing.push(date);
+    }
+  }
+
+  return b;
 }
 
 /**

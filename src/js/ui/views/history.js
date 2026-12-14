@@ -3,6 +3,7 @@ import { effect, state } from "lume-js";
 import { createCleanupGroup, repeat } from "lume-js/addons";
 import { STATUS_LABEL } from "../../domain/constants.js";
 import { addDays, groupKey, startOfWeekMonday } from "../../domain/dates.js";
+import { weekdayBreakdown } from "../../domain/stats.js";
 import { canToggleMatch, isVerified, predictEntry, resolveDay } from "../../domain/days.js";
 import { isTime } from "../../domain/time.js";
 import { formatDay, formatHours, formatTime, monthName, plural } from "../../lib/format.js";
@@ -13,11 +14,13 @@ import { segmentButtons } from "../components/segmented.js";
 import { actionButton, DAY_BUTTON, editDayButton } from "../components/button.js";
 import { badge } from "../components/badge.js";
 import { emptyState } from "../components/empty-state.js";
+import { statGrid } from "../components/stat-grid.js";
 import { selectOptions } from "../components/select-options.js";
 import { unverifiedMark } from "../components/star.js";
 import { byId, html, render } from "../dom.js";
 
 /** @import { Day, Settings } from "../../domain/types.js" */
+/** @import { Breakdown } from "../../domain/stats.js" */
 /** @import { HistoryFilter } from "../../state/store.js" */
 /** @import { SafeHtml } from "../dom.js" */
 
@@ -111,6 +114,37 @@ function dayCard(day, settings, today) {
     </div>`;
 }
 
+/**
+ * A weekday with nothing logged: counts as absent until it's filled in.
+ * @param {string} date
+ * @returns {SafeHtml}
+ */
+const missingCard = (date) =>
+  html`<div class="cluster cluster--between cluster--top">
+      <h3 class="day-card__date">${formatDay(date)}</h3>
+      <div class="day-card__badges">${badge("Not entered", "missing")}</div>
+    </div>
+    <p class="caption">Nothing logged. Counts as absent.</p>
+    <div class="cluster day-card__actions">${actionButton("Add", "fill-day", { className: `${DAY_BUTTON} btn--primary`, date })}</div>`;
+
+/**
+ * Day types over the weekdays in the filter.
+ * @param {Breakdown} b
+ * @returns {SafeHtml}
+ */
+const breakdownGrid = (b) =>
+  statGrid([
+    { label: "Workdays", value: b.workdays },
+    { label: "Office", value: b.office },
+    { label: "WFH", value: b.wfh },
+    { label: "OOO", value: b.ooo },
+    { label: b.ptoDays ? `PTO · ${plural(b.ptoDays, "day")}` : "PTO", value: formatHours(b.ptoHours) },
+    { label: "Sick", value: b.sick },
+    ...(b.pco ? [{ label: "PCO", value: b.pco }] : []),
+    ...(b.holiday ? [{ label: "Holiday", value: b.holiday }] : []),
+    ...(b.missing.length ? [{ label: "Not entered", value: b.missing.length, className: "text-star" }] : []),
+  ]);
+
 export function mountHistory() {
   const group = createCleanupGroup();
   const filterEl = byId("history-filter");
@@ -118,6 +152,7 @@ export function mountHistory() {
   const yearFilter = byId("year-filter");
   const yearSelect = byId("year-select", HTMLSelectElement);
   const empty = byId("history-empty");
+  const breakdownEl = byId("history-breakdown");
 
   /** @type {{ items: Array<{ key: string, html: SafeHtml }> }} */
   const initialList = { items: [] };
@@ -142,22 +177,29 @@ export function mountHistory() {
       yearSelect.value = year;
       yearFilter.hidden = filter !== "all";
 
-      let rows = days;
+      /** @type {(date: string) => boolean} */
+      let inRange = () => true;
 
       if (filter === "week") {
         const start = startOfWeekMonday(today);
         const end = addDays(start, 6);
 
-        rows = days.filter((d) => d.date >= start && d.date <= end);
+        inRange = (date) => date >= start && date <= end;
         caption.textContent = `${formatDay(start, { year: false })} – ${formatDay(end, { year: false })}`;
       } else if (filter === "month") {
-        rows = days.filter((d) => groupKey(d.date, settings.grouping) === selKey);
+        inRange = (date) => groupKey(date, settings.grouping) === selKey;
         caption.textContent = selKey ? monthName(selKey) : "";
-      } else {
-        if (year !== "all") rows = days.filter((d) => d.date.startsWith(year));
-
-        caption.textContent = plural(rows.length, "day");
+      } else if (year !== "all") {
+        inRange = (date) => date.startsWith(year);
       }
+
+      let rows = days.filter((d) => inRange(d.date));
+
+      if (filter === "all") caption.textContent = plural(rows.length, "day");
+
+      const breakdown = weekdayBreakdown(days, settings, ui.verifiedOnly ? model.coverage : today, inRange);
+
+      render(breakdownEl, breakdown.workdays ? breakdownGrid(breakdown) : html``);
 
       // "Verified only" shows what the latest timesheet covers: verified
       // days up to its coverage date.
@@ -172,11 +214,24 @@ export function mountHistory() {
           caption.textContent = `${caption.textContent} · ${plural(hidden, "day")} hidden (unverified or after ${formatDay(coverage, { year: false })})`;
       }
 
-      list.items = rows.map((d) => ({ key: d.date, html: dayCard(d, settings, today) }));
+      /** @type {Array<{ key: string, html: SafeHtml }>} */
+      const items = rows.map((d) => ({ key: d.date, html: dayCard(d, settings, today) }));
+
+      // Show gaps as cards in a week or month, so they're one tap to fill in.
+      // (A blank Office record already has its own card.)
+      if (filter !== "all") {
+        const logged = new Set(rows.map((d) => d.date));
+
+        for (const date of breakdown.missing) if (!logged.has(date)) items.push({ key: `missing-${date}`, html: missingCard(date) });
+
+        items.sort((a, b) => b.key.slice(-10).localeCompare(a.key.slice(-10)));
+      }
+
+      list.items = items;
 
       render(
         empty,
-        rows.length
+        items.length
           ? html``
           : emptyState({ text: days.length ? "No days in this range." : "Nothing here yet. Clock in, or tap + Add day." }),
       );

@@ -18,7 +18,7 @@ export function mountAlerts() {
   registerActions({ "fix-stale-shift": () => openPunchDialog("out") });
 
   return effect(() => {
-    const { toVerify, coverage, laterUnverified, staleShift, openDay } = model;
+    const { toVerify, coverage, laterUnverified, missing, staleShift, openDay } = model;
     const { lastExportAt, days } = data;
     const needsBackup = days.length > 0 && (!lastExportAt || daysSince(lastExportAt) >= BACKUP_REMINDER_DAYS);
 
@@ -35,9 +35,14 @@ export function mountAlerts() {
         })
       }
       ${
-        toVerify.length > 0 &&
+        (toVerify.length > 0 || missing.length > 0) &&
         banner({
-          title: `${plural(toVerify.length, "day")} to check`,
+          title: [
+            toVerify.length > 0 && `${plural(toVerify.length, "day")} to check`,
+            missing.length > 0 && `${plural(missing.length, "day")} not entered`,
+          ]
+            .filter(Boolean)
+            .join(" · "),
           text: `Timesheet is out through ${formatDay(coverage, { year: false })}.${laterUnverified > 0 ? ` ${plural(laterUnverified, "newer day")} later.` : ""}`,
           action: actionButton("Review", "open-verify", { className: PILL }),
         })
