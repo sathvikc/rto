@@ -27,7 +27,7 @@ function summary(day, settings) {
   if (rec && isTime(rec.start) && isTime(rec.end)) {
     const p = predictEntry(rec, settings);
 
-    return html`${formatTime(p?.start)} → ${formatTime(p?.end)} · <strong>${formatHours(p?.hours)}</strong><br />
+    return html`${formatTime(p?.start)} → ${formatTime(p?.end)} · <strong>${formatHours(p?.hours, 1)}</strong><br />
       <span class="caption">you: ${formatTime(rec.start)} → ${formatTime(rec.end)}</span>`;
   }
 

@@ -91,7 +91,7 @@ function dayCard(day, settings, today) {
     </div>
     <div class="cluster cluster--between cluster--baseline">
       <p class="day-card__times">${timeLine}</p>
-      ${r.total !== null ? html`<span class="day-card__hours">${formatHours(r.total)}${star}</span>` : star}
+      ${r.total !== null ? html`<span class="day-card__hours">${formatHours(r.total, 1)}${star}</span>` : star}
     </div>
     ${details.map((d) => html`<p class="caption">${d}</p>`)}
     ${day.note && day.status !== "holiday" && html`<p class="day-card__note text-small">${day.note}</p>`}

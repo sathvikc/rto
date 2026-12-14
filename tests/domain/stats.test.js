@@ -8,7 +8,7 @@ import { office, plain } from "../helpers.js";
 const settings = DEFAULT_SETTINGS;
 
 describe("monthlyStats", () => {
-  test("presence counts weekdays in logged weeks; WFH 0, OOO/Sick 1", () => {
+  test("presence counts weekdays in logged weeks; WFH 0, OOO 1, Sick without PTO 0", () => {
     const days = [
       office("2026-11-02", "09:00", "17:00"),
       plain("2026-11-03", "wfh"),
@@ -19,10 +19,10 @@ describe("monthlyStats", () => {
 
     const [st] = monthlyStats(days, settings, "2026-11-06");
 
-    assert.deepEqual([st.denom, st.present, st.presencePct, st.counted, st.wfh], [5, 3, 60, 1, 1]);
+    assert.deepEqual([st.denom, st.present, st.presencePct, st.counted, st.wfh], [5, 2, 40, 1, 1]);
   });
 
-  test("Holiday days drop out of presence and the average", () => {
+  test("Holiday days count as present but stay out of the average", () => {
     const days = [
       ...["2026-11-23", "2026-11-24", "2026-11-25"].map((d) => office(d, "09:00", "17:00")),
       plain("2026-11-26", "holiday"),
@@ -31,7 +31,15 @@ describe("monthlyStats", () => {
 
     const [st] = monthlyStats(days, settings, "2026-11-27");
 
-    assert.deepEqual([st.denom, st.presencePct, st.counted], [3, 100, 3]);
+    assert.deepEqual([st.denom, st.present, st.presencePct, st.counted], [5, 5, 100, 3]);
+  });
+
+  test("a week with only a holiday logged is not counted", () => {
+    const days = [office("2026-11-02", "09:00", "17:00"), plain("2026-11-26", "holiday")];
+
+    const [st] = monthlyStats(days, settings, "2026-11-27");
+
+    assert.deepEqual([st.denom, st.present], [5, 1]);
   });
 
   test("past months read only day records, so settings can't rewrite them", () => {

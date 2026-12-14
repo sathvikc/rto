@@ -9,9 +9,10 @@ const GROUP_SCAN_DAYS = 40;
  * Monthly average and presence, recalculated from the daily records.
  *
  * Presence % = present days / Mon-Fri weekdays of the weeks that have at
- * least one record in the month, up to today, minus Holiday days. A
- * weekday with no record inside a logged week counts as absent; a week
- * with no records at all is not counted. Only day records are read, so
+ * least one non-holiday record in the month, up to today. Like the
+ * official dashboard, a company holiday is an eligible day and counts as
+ * present. A weekday with no record inside a logged week counts as
+ * absent; a week with no records at all is not counted. Only day records are read, so
  * settings can't change a past month's numbers.
  *
  * @param {Day[]} days
@@ -60,7 +61,7 @@ export function monthlyStats(days, settings, today) {
       let denom = 0;
       let present = 0;
       let wfh = 0;
-      const weeks = new Set(rows.filter((d) => d.date <= today).map((d) => startOfWeekSunday(d.date)));
+      const weeks = new Set(rows.filter((d) => d.date <= today && d.status !== "holiday").map((d) => startOfWeekSunday(d.date)));
 
       for (const sunday of weeks) {
         for (let i = 1; i <= 5; i++) {
@@ -69,8 +70,6 @@ export function monthlyStats(days, settings, today) {
           if (date > today || groupKey(date, settings.grouping) !== key) continue;
 
           const rec = resolved.get(date);
-
-          if (rec?.day.status === "holiday") continue;
 
           denom++;
 

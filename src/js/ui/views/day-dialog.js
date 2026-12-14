@@ -21,8 +21,8 @@ const STATUS_HINT = {
   office: "Counts toward presence and your average (work + PTO).",
   wfh: "Presence 0. Not counted in your average.",
   ooo: "Full day out: presence 1, not counted in your average. Working part of the day? Choose Office and add PTO instead.",
-  sick: "Sick day: presence 1, not counted in your average. Working part of the day? Choose Office and add PTO instead.",
-  holiday: "Company holiday: not a workday, so it's left out of presence and your average. Put its name in the note.",
+  sick: "Sick day: presence 1 only with PTO hours (no hours = absent, like the timesheet). Not counted in your average.",
+  holiday: "Company holiday: counts as present, left out of your average. Put its name in the note.",
 };
 
 const STATUS_OPTIONS = STATUSES.map((s) => /** @type {const} */ ([s, STATUS_LABEL[s]]));

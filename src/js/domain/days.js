@@ -72,15 +72,18 @@ export function resolveDay(day, settings) {
 export const countsInAverage = (day, r) => day.status !== "wfh" && day.status !== "holiday" && r.work !== null;
 
 /**
- * WFH = 0. OOO and Sick = 1. Office = 1 when the day has hours, PTO or an
- * open punch, else 0. (Holiday days are left out of presence entirely.)
+ * Matches the official dashboard: WFH = 0. OOO and Holiday = 1. Sick = 1
+ * only with PTO hours (a sick day with no hours never reaches the
+ * timesheet, so it reads as absent). Office = 1 when the day has hours,
+ * PTO or an open punch, else 0.
  * @param {Day} day
  * @param {Resolved} r
  * @returns {0 | 1}
  */
 export function presenceOf(day, r) {
-  if (day.status === "wfh" || day.status === "holiday") return 0;
-  if (day.status === "ooo" || day.status === "sick") return 1;
+  if (day.status === "wfh") return 0;
+  if (day.status === "ooo" || day.status === "holiday") return 1;
+  if (day.status === "sick") return r.pto !== null ? 1 : 0;
 
   return r.work !== null || r.pto !== null || r.open ? 1 : 0;
 }

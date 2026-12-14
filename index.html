@@ -196,8 +196,8 @@
               <b>Office</b> counts toward presence and your average (work + PTO). For a partial day off, keep Office and add the PTO hours.
             </p>
             <p>
-              <b>OOO</b> and <b>Sick</b>: full day out. They count as present but aren't part of your average. <b>WFH</b>: not present, not
-              in your average.
+              <b>OOO</b>: full day out. It counts as present but isn't part of your average. <b>Sick</b> counts as present only with PTO
+              hours; without them the timesheet has no row for the day, so it's absent. <b>WFH</b>: not present, not in your average.
             </p>
           </ui-help>
 
@@ -229,12 +229,13 @@
             </p>
             <p>
               Company holidays are days in your history, type <b>Holiday</b>. Add them in Settings (copy last year's and adjust the dates),
-              or set any day's type to Holiday. They don't count as workdays. A holiday on a Saturday is observed on the Friday before, one
-              on a Sunday on the Monday after; the list shows the real date with the observed day under it.
+              or set any day's type to Holiday. They count as present days and stay out of your average. A holiday on a Saturday is observed
+              on the Friday before, one on a Sunday on the Monday after; the list shows the real date with the observed day under it.
             </p>
             <p>
-              Presence = present days ÷ weekdays in the weeks you logged, not counting company holidays. "Office days left" skips weekends,
-              holidays and days already marked WFH, OOO or Sick.
+              Presence = present days ÷ weekdays in the weeks you logged (holidays count as present, like the timesheet). A weekday you
+              leave blank in a logged week is absent; a week with nothing logged is skipped. "Office days left" skips weekends, holidays and
+              days already marked WFH, OOO or Sick.
             </p>
           </ui-help>
 

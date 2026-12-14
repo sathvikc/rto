@@ -47,13 +47,15 @@ describe("resolveDay", () => {
 });
 
 describe("presenceOf", () => {
-  test("WFH 0, OOO and Sick 1, blank office 0", () => {
+  test("WFH 0, OOO and Holiday 1, Sick 1 only with PTO, blank office 0", () => {
     /** @param {import("../../src/js/domain/types.js").Day} d */
     const p = (d) => presenceOf(d, resolveDay(d, DEFAULT_SETTINGS));
 
     assert.equal(p(plain("2026-11-03", "wfh")), 0);
     assert.equal(p(plain("2026-11-04", "ooo")), 1);
-    assert.equal(p(plain("2026-11-05", "sick")), 1);
+    assert.equal(p(plain("2026-11-05", "sick")), 0);
+    assert.equal(p({ ...plain("2026-11-05", "sick"), recorded: { start: null, end: null, hours: null, pto: 8 } }), 1);
+    assert.equal(p(plain("2026-11-26", "holiday")), 1);
     assert.equal(p(plain("2026-11-06", "office")), 0);
     assert.equal(p(office("2026-11-02", "09:00", "17:00")), 1);
   });
