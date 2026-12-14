@@ -407,6 +407,13 @@
     font-size: 1.125rem;
   }
 
+  .stat-grid__sub {
+    color: var(--color-text-dim);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    display: block;
+  }
+
   .stat-grid__btn {
     padding: 0;
     border: 0;

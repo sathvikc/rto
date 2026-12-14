@@ -13,7 +13,7 @@
  * and verified by `npm run check:shell`. Never edit it by hand: the browser
  * installs a new worker only when this file's bytes change.
  */
-const CACHE_NAME = "rto-62f8d76cddbd";
+const CACHE_NAME = "rto-451580d077fd";
 
 const APP_SHELL = [
   "./",

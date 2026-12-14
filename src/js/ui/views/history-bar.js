@@ -66,14 +66,14 @@ export function mountHistoryBar() {
       render(
         picker,
         html`${actionButton("‹", "period-step", {
-          className: "icon-btn period-picker__step",
+          className: "icon-btn icon-btn--ghost period-picker__step",
           value: -1,
           label: `Previous ${period}`,
           disabled: periodKey <= firstPeriodKey,
         })}
         ${select(periodKey)}
         ${actionButton("›", "period-step", {
-          className: "icon-btn period-picker__step",
+          className: "icon-btn icon-btn--ghost period-picker__step",
           value: 1,
           label: `Next ${period}`,
           disabled: periodKey >= currentPeriodKey,

@@ -177,6 +177,7 @@
 
   .period-picker__label {
     overflow: hidden;
+    font-size: var(--text-lg);
     font-weight: 700;
     text-align: center;
     white-space: nowrap;
