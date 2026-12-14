@@ -188,7 +188,7 @@
   }
 
   /* Same height as the segmented toggle beside it (History). */
-  .history__controls > .select {
+  .period-picker__select {
     min-height: 2.625rem;
   }
 

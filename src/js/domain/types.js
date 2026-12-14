@@ -52,8 +52,7 @@
  * @property {number | null} pto
  * @property {number | null} total  work + pto
  *
- * @typedef {object} MonthStat
- * @property {string} key            Group month "YYYY-MM".
+ * @typedef {object} PeriodStat
  * @property {number} total          Sum of counted hours.
  * @property {number} counted        Days in the average.
  * @property {number | null} avg
@@ -61,9 +60,11 @@
  * @property {number} denom          Weekdays counted for presence.
  * @property {number} wfh
  * @property {number | null} presencePct
- * @property {number} unverified     Unverified days in the month (up to today).
+ * @property {number} unverified     Unverified days (up to today).
  * @property {number} unverifiedAvg  ...of which are in the average.
- * @property {boolean} partial       The month containing today.
+ *
+ * @typedef {PeriodStat & { key: string, partial: boolean }} MonthStat
+ *   key: group month "YYYY-MM"; partial: the month containing today.
  *
  * @typedef {object} Backup
  * @property {"rto"} app

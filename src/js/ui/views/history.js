@@ -2,31 +2,21 @@
 import { effect, state } from "lume-js";
 import { createCleanupGroup, repeat } from "lume-js/addons";
 import { STATUS_LABEL } from "../../domain/constants.js";
-import { addDays, groupKey, startOfWeekMonday } from "../../domain/dates.js";
-import { weekdayBreakdown } from "../../domain/stats.js";
+import { periodIncludes } from "../../domain/stats.js";
 import { canToggleMatch, isVerified, predictEntry, resolveDay } from "../../domain/days.js";
 import { isTime } from "../../domain/time.js";
-import { formatDay, formatHours, formatTime, monthName, plural } from "../../lib/format.js";
+import { formatDay, formatHours, formatTime, plural } from "../../lib/format.js";
 import { model } from "../../state/model.js";
 import { data, toggleMatch, ui, verifyAsPredicted } from "../../state/store.js";
 import { registerActions } from "../actions.js";
-import { segmentButtons } from "../components/segmented.js";
 import { actionButton, DAY_BUTTON, editDayButton } from "../components/button.js";
 import { badge } from "../components/badge.js";
 import { emptyState } from "../components/empty-state.js";
-import { selectOptions } from "../components/select-options.js";
 import { unverifiedMark } from "../components/star.js";
 import { byId, html, render } from "../dom.js";
 
 /** @import { Day, Settings } from "../../domain/types.js" */
-/** @import { HistoryFilter } from "../../state/store.js" */
 /** @import { SafeHtml } from "../dom.js" */
-
-const FILTER_OPTIONS = /** @type {const} */ ([
-  ["week", "Week"],
-  ["month", "Month"],
-  ["all", "All"],
-]);
 
 /**
  * @param {Day} day
@@ -138,10 +128,7 @@ const missingCard = (date) =>
 
 export function mountHistory() {
   const group = createCleanupGroup();
-  const filterEl = byId("history-filter");
   const caption = byId("history-caption");
-  const yearFilter = byId("year-filter");
-  const yearSelect = byId("year-select", HTMLSelectElement);
   const empty = byId("history-empty");
 
   /** @type {{ items: Array<{ key: string, html: SafeHtml }> }} */
@@ -151,43 +138,17 @@ export function mountHistory() {
   group.add(
     effect(() => {
       const { days, settings } = data;
-      const { filter, yearSel, today } = ui;
-      const { selKey } = model;
+      const { today } = ui;
+      const { period, periodKey, breakdown } = model;
 
-      render(filterEl, segmentButtons(FILTER_OPTIONS, filter, "history-filter"));
+      if (!periodKey) return;
 
-      const years = [...new Set(days.map((d) => d.date.slice(0, 4)))].sort().reverse();
-      const fallbackYear = (selKey || today).slice(0, 4);
-
-      const year =
-        yearSel === "all" || (yearSel && years.includes(yearSel)) ? yearSel : years.includes(fallbackYear) ? fallbackYear : "all";
-
-      render(yearSelect, selectOptions([["all", "All years"], ...years.map((y) => /** @type {const} */ ([y, y]))]));
-
-      yearSelect.value = year;
-      yearFilter.hidden = filter !== "all";
-
-      /** @type {(date: string) => boolean} */
-      let inRange = () => true;
-
-      if (filter === "week") {
-        const start = startOfWeekMonday(today);
-        const end = addDays(start, 6);
-
-        inRange = (date) => date >= start && date <= end;
-        caption.textContent = `${formatDay(start, { year: false })} – ${formatDay(end, { year: false })}`;
-      } else if (filter === "month") {
-        inRange = (date) => groupKey(date, settings.grouping) === selKey;
-        caption.textContent = selKey ? monthName(selKey) : "";
-      } else if (year !== "all") {
-        inRange = (date) => date.startsWith(year);
-      }
+      // The bar at the top picks the week, month or year.
+      const inRange = periodIncludes(period, periodKey, settings.grouping);
 
       let rows = days.filter((d) => inRange(d.date));
 
-      if (filter === "all") caption.textContent = plural(rows.length, "day");
-
-      const breakdown = weekdayBreakdown(days, settings, ui.verifiedOnly ? model.coverage : today, inRange);
+      caption.textContent = plural(rows.length, "day");
 
       // "Verified only" shows what the latest timesheet covers: verified
       // days up to its coverage date.
@@ -207,7 +168,7 @@ export function mountHistory() {
 
       // Show gaps as cards in a week or month, so they're one tap to fill in.
       // (A blank Office record already has its own card.)
-      if (filter !== "all") {
+      if (period !== "year" && breakdown) {
         const logged = new Set(rows.map((d) => d.date));
 
         for (const date of breakdown.missing) if (!logged.has(date)) items.push({ key: `missing-${date}`, html: missingCard(date) });
@@ -237,17 +198,7 @@ export function mountHistory() {
     }),
   );
 
-  const onYearChange = () => {
-    ui.yearSel = yearSelect.value;
-  };
-
-  yearSelect.addEventListener("change", onYearChange);
-  group.add(() => yearSelect.removeEventListener("change", onYearChange));
-
   registerActions({
-    "history-filter": (el) => {
-      ui.filter = /** @type {HistoryFilter} */ (el.dataset.value);
-    },
     "verify-day": (el) => verifyAsPredicted([el.dataset.date ?? ""]),
     "toggle-match": (el) => toggleMatch(el.dataset.date ?? ""),
   });

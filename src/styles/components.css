@@ -118,6 +118,15 @@
     color: var(--color-text-dim);
   }
 
+  .period-picker__step {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .period-picker__step:disabled {
+    opacity: 0.35;
+  }
+
   .icon-btn--small {
     width: 2.25rem;
     height: 2.25rem;

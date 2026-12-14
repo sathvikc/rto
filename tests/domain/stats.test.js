@@ -2,7 +2,19 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { DEFAULT_SETTINGS } from "../../src/js/domain/constants.js";
 import { isVerified } from "../../src/js/domain/days.js";
-import { combineStats, monthlyStats, neededAverage, weekdayBreakdown, workdaysLeft, workdaysLeftDates } from "../../src/js/domain/stats.js";
+import {
+  combineStats,
+  monthlyStats,
+  neededAverage,
+  periodAnchor,
+  periodIncludes,
+  periodKeyOf,
+  periodStats,
+  stepPeriod,
+  weekdayBreakdown,
+  workdaysLeft,
+  workdaysLeftDates,
+} from "../../src/js/domain/stats.js";
 import { office, plain } from "../helpers.js";
 
 const settings = DEFAULT_SETTINGS;
@@ -179,5 +191,34 @@ describe("weekdayBreakdown", () => {
     const b = weekdayBreakdown(days, settings, "2026-11-20", (d) => d >= "2026-11-03" && d <= "2026-11-20");
 
     assert.deepEqual([b.workdays, b.office, b.missing.length], [5, 1, 4]);
+  });
+});
+
+describe("periods", () => {
+  test("keys: a week's Monday, the tracking month, its year", () => {
+    assert.equal(periodKeyOf("week", "2026-12-03", "tracking"), "2026-11-30");
+    assert.equal(periodKeyOf("month", "2026-12-03", "tracking"), "2026-11");
+    assert.equal(periodKeyOf("year", "2027-01-01", "tracking"), "2026");
+    assert.equal(periodKeyOf("year", "2027-01-01", "calendar"), "2027");
+  });
+
+  test("stepPeriod moves across month and year ends", () => {
+    assert.equal(stepPeriod("month", "2026-12", 1), "2027-01");
+    assert.equal(stepPeriod("month", "2026-01", -1), "2025-12");
+    assert.equal(stepPeriod("week", "2026-11-30", 1), "2026-12-07");
+    assert.equal(stepPeriod("year", "2026", -1), "2025");
+  });
+
+  test("periodAnchor keeps today when inside, else a date inside the period", () => {
+    assert.equal(periodAnchor("month", "2026-12", "2026-12-14", "tracking"), "2026-12-14");
+    assert.equal(periodKeyOf("month", periodAnchor("month", "2026-11", "2026-12-14", "tracking"), "tracking"), "2026-11");
+    assert.equal(periodKeyOf("week", periodAnchor("week", "2026-11-30", "2026-12-14", "tracking"), "tracking"), "2026-11-30");
+  });
+
+  test("periodStats over a week matches the same days' month numbers", () => {
+    const days = [office("2026-11-02", "09:00", "17:00"), office("2026-11-03", "09:00", "16:00"), plain("2026-11-04", "wfh")];
+    const st = periodStats(days, settings, "2026-11-06", periodIncludes("week", "2026-11-02", "tracking"));
+
+    assert.deepEqual([st.counted, st.avg, st.present, st.denom, st.wfh], [2, 7.5, 2, 5, 1]);
   });
 });
