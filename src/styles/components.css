@@ -398,6 +398,43 @@
     font-size: 1.125rem;
   }
 
+  .stat-grid__btn {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+  }
+
+  .stat-grid__btn[aria-pressed="true"] span {
+    display: inline-block;
+    transform: rotate(90deg);
+  }
+
+  /* A stat that opens details: a full-width row, label left, value right. */
+  .stat-grid__item--action {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .day-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    margin: 0 0 var(--space-2);
+    padding: 0;
+    list-style: none;
+  }
+
+  .day-list li {
+    padding: 2px var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-2);
+  }
+
   .stepper {
     display: flex;
     align-items: center;

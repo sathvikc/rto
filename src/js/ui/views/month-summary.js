@@ -1,7 +1,8 @@
 /** History tab: month picker and that month's summary. */
-import { batch, effect } from "lume-js";
+import { batch, effect, state } from "lume-js";
 import { createCleanupGroup } from "lume-js/addons";
 import { groupKey } from "../../domain/dates.js";
+import { weekdayBreakdown } from "../../domain/stats.js";
 import { formatDay, formatHours, formatPercent, monthName, plural } from "../../lib/format.js";
 import { model } from "../../state/model.js";
 import { data, ui } from "../../state/store.js";
@@ -19,9 +20,15 @@ export function mountMonthSummary() {
   const summary = byId("month-summary");
   const viewToggle = byId("data-view");
 
+  /** Whether the "Not available" days are listed. */
+  const view = state({ showMissing: false });
+
   registerActions({
     "data-view": (el) => {
       ui.verifiedOnly = el.dataset.value === "verified";
+    },
+    "toggle-missing": () => {
+      view.showMissing = !view.showMissing;
     },
   });
 
@@ -74,9 +81,14 @@ export function mountMonthSummary() {
             </p>`
           : "";
 
-      const { target, grouping } = data.settings;
+      const { settings } = data;
+      const { target, grouping } = settings;
 
       if (!selKey) return;
+
+      // Day types over the month's weekdays: the same days presence counts.
+      const b = weekdayBreakdown(data.days, settings, verifiedOnly ? coverage : ui.today, (date) => groupKey(date, grouping) === selKey);
+      const showMissing = view.showMissing && b.missing.length > 0;
 
       const verdict =
         st?.avg == null
@@ -94,10 +106,32 @@ export function mountMonthSummary() {
           <p class="figure">${formatHours(st?.avg, 1)}${!!st?.unverifiedAvg && unverifiedMark()}</p>
           <p class="caption">${verdict}</p>
           ${statGrid([
-            { label: "Office days", value: st?.counted ?? 0 },
+            { label: "Office days", value: b.office },
             { label: "Presence", value: formatPercent(st?.presencePct) },
-            { label: "WFH", value: st?.wfh ?? 0 },
+            { label: "WFH", value: b.wfh },
+            { label: "OOO", value: b.ooo },
+            { label: "PTO", value: b.ptoDays ? `${formatHours(b.ptoHours)} · ${b.ptoDays}d` : formatHours(b.ptoHours) },
+            { label: "Sick", value: b.sick },
+            ...(b.pco ? [{ label: "PCO", value: b.pco }] : []),
+            ...(b.holiday ? [{ label: "Holiday", value: b.holiday }] : []),
+            ...(b.missing.length
+              ? [
+                  {
+                    label: "Not available",
+                    value: b.missing.length,
+                    className: "text-star",
+                    action: "toggle-missing",
+                    pressed: showMissing,
+                  },
+                ]
+              : []),
           ])}
+          ${
+            showMissing &&
+            html`<ul class="day-list text-small" aria-label="Not available days">
+              ${b.missing.map((date) => html`<li>${formatDay(date, { year: false })}</li>`)}
+            </ul>`
+          }
           ${!!st?.denom && html`<p class="caption">${st.present} of ${st.denom} weekdays present in the weeks logged.</p>`}
           ${
             !!st?.unverified &&

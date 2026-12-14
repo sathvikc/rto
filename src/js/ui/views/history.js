@@ -14,13 +14,11 @@ import { segmentButtons } from "../components/segmented.js";
 import { actionButton, DAY_BUTTON, editDayButton } from "../components/button.js";
 import { badge } from "../components/badge.js";
 import { emptyState } from "../components/empty-state.js";
-import { statGrid } from "../components/stat-grid.js";
 import { selectOptions } from "../components/select-options.js";
 import { unverifiedMark } from "../components/star.js";
 import { byId, html, render } from "../dom.js";
 
 /** @import { Day, Settings } from "../../domain/types.js" */
-/** @import { Breakdown } from "../../domain/stats.js" */
 /** @import { HistoryFilter } from "../../state/store.js" */
 /** @import { SafeHtml } from "../dom.js" */
 
@@ -133,28 +131,10 @@ function dayCard(day, settings, today) {
 const missingCard = (date) =>
   html`<div class="cluster cluster--between cluster--top">
       <h3 class="day-card__date">${formatDay(date)}</h3>
-      <div class="day-card__badges">${badge("No entry", "missing")}</div>
+      <div class="day-card__badges">${badge("Not available", "missing")}</div>
     </div>
     <p class="caption">Nothing logged, so it counts as absent. Add it if you were in.</p>
     <div class="cluster day-card__actions">${actionButton("Add", "fill-day", { className: `${DAY_BUTTON} btn--primary`, date })}</div>`;
-
-/**
- * Day types over the weekdays in the filter.
- * @param {Breakdown} b
- * @returns {SafeHtml}
- */
-const breakdownGrid = (b) =>
-  statGrid([
-    { label: "Workdays", value: b.workdays },
-    { label: "Office", value: b.office },
-    { label: "WFH", value: b.wfh },
-    { label: "OOO", value: b.ooo },
-    { label: b.ptoDays ? `PTO · ${plural(b.ptoDays, "day")}` : "PTO", value: formatHours(b.ptoHours) },
-    { label: "Sick", value: b.sick },
-    ...(b.pco ? [{ label: "PCO", value: b.pco }] : []),
-    ...(b.holiday ? [{ label: "Holiday", value: b.holiday }] : []),
-    ...(b.missing.length ? [{ label: "Absent", value: b.missing.length, className: "text-star" }] : []),
-  ]);
 
 export function mountHistory() {
   const group = createCleanupGroup();
@@ -163,7 +143,6 @@ export function mountHistory() {
   const yearFilter = byId("year-filter");
   const yearSelect = byId("year-select", HTMLSelectElement);
   const empty = byId("history-empty");
-  const breakdownEl = byId("history-breakdown");
 
   /** @type {{ items: Array<{ key: string, html: SafeHtml }> }} */
   const initialList = { items: [] };
@@ -209,8 +188,6 @@ export function mountHistory() {
       if (filter === "all") caption.textContent = plural(rows.length, "day");
 
       const breakdown = weekdayBreakdown(days, settings, ui.verifiedOnly ? model.coverage : today, inRange);
-
-      render(breakdownEl, breakdown.workdays ? breakdownGrid(breakdown) : html``);
 
       // "Verified only" shows what the latest timesheet covers: verified
       // days up to its coverage date.
