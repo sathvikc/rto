@@ -8,6 +8,7 @@ import {
   needsVerification,
   presenceOf,
   resolveDay,
+  timesheetHours,
   unmatchDay,
   unverifyFuture,
 } from "../../src/js/domain/days.js";
@@ -98,4 +99,19 @@ describe("verification", () => {
     assert.equal(unverifyFuture(planned, "2026-11-20").actual, null);
     assert.equal(unverifyFuture(planned, "2026-11-24"), planned);
   });
+});
+
+test("timesheetHours: exact span beats a one-decimal display figure", () => {
+  const e = (/** @type {string | null} */ start, /** @type {string | null} */ end, /** @type {number | null} */ hours) => ({
+    start,
+    end,
+    hours,
+    pto: null,
+  });
+
+  assert.equal(timesheetHours(e("08:45", "16:30", 7.8)), 7.75);
+  assert.equal(timesheetHours(e("09:30", "18:45", 9.3)), 9.25);
+  assert.equal(timesheetHours(e("08:45", "16:30", null)), 7.75);
+  assert.equal(timesheetHours(e("08:45", "16:30", 7)), 7);
+  assert.equal(timesheetHours(e(null, null, 8.5)), 8.5);
 });

@@ -133,9 +133,9 @@ function dayCard(day, settings, today) {
 const missingCard = (date) =>
   html`<div class="cluster cluster--between cluster--top">
       <h3 class="day-card__date">${formatDay(date)}</h3>
-      <div class="day-card__badges">${badge("Not entered", "missing")}</div>
+      <div class="day-card__badges">${badge("No entry", "missing")}</div>
     </div>
-    <p class="caption">Nothing logged. Counts as absent.</p>
+    <p class="caption">Nothing logged, so it counts as absent. Add it if you were in.</p>
     <div class="cluster day-card__actions">${actionButton("Add", "fill-day", { className: `${DAY_BUTTON} btn--primary`, date })}</div>`;
 
 /**
@@ -153,7 +153,7 @@ const breakdownGrid = (b) =>
     { label: "Sick", value: b.sick },
     ...(b.pco ? [{ label: "PCO", value: b.pco }] : []),
     ...(b.holiday ? [{ label: "Holiday", value: b.holiday }] : []),
-    ...(b.missing.length ? [{ label: "Not entered", value: b.missing.length, className: "text-star" }] : []),
+    ...(b.missing.length ? [{ label: "Absent", value: b.missing.length, className: "text-star" }] : []),
   ]);
 
 export function mountHistory() {

@@ -2,6 +2,26 @@
 import { roundTime } from "./rounding.js";
 import { isTime, spanHours } from "./time.js";
 
+/** The timesheet shows hours to one decimal (7.75 as 7.8). */
+const DISPLAY_ROUNDING = 0.051;
+
+/**
+ * Timesheet hours. With both times, the span between them is exact, and a
+ * stored figure that's only the one-decimal display of it (7.8 for 7.75)
+ * yields to it, as the dashboard averages exact hours. A figure further off
+ * is kept as entered.
+ * @param {Entry} a
+ * @returns {number | null}
+ */
+export function timesheetHours(a) {
+  const span = spanHours(a.start, a.end);
+
+  if (span === null) return a.hours;
+  if (a.hours === null || Math.abs(a.hours - span) <= DISPLAY_ROUNDING) return span;
+
+  return a.hours;
+}
+
 /** @type {Readonly<Entry>} */
 export const EMPTY_ENTRY = Object.freeze({ start: null, end: null, hours: null, pto: null });
 
@@ -50,7 +70,7 @@ export function resolveDay(day, settings) {
   if (day.actual) {
     const a = day.actual;
 
-    entry = { ...a, hours: a.hours ?? spanHours(a.start, a.end) };
+    entry = { ...a, hours: timesheetHours(a) };
   } else {
     entry = predictEntry(day.recorded, settings) ?? EMPTY_ENTRY;
   }
