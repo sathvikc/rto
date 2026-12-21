@@ -11,11 +11,11 @@ export const STATUSES = Object.freeze(["office", "wfh", "ooo", "pco", "sick", "h
 export const STATUS_LABEL = Object.freeze({ office: "Office", wfh: "WFH", ooo: "PTO", pco: "PCO", sick: "Sick", holiday: "Holiday" });
 
 /**
- * Leave types that can also be a partial day: clock times for the hours
- * worked, PTO hours for the rest.
+ * Day types that are a kind of hours: WFH, PTO, Sick, PCO. They mix with
+ * office time and each other on one day.
  * @type {readonly DayStatus[]}
  */
-export const LEAVE_STATUSES = Object.freeze(["ooo", "pco", "sick"]);
+export const HOURS_STATUSES = Object.freeze(["wfh", "ooo", "pco", "sick"]);
 
 const WEDNESDAY = 3;
 

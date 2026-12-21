@@ -1,6 +1,6 @@
-/** @import { Day, MonthStat, OffKind, Settings } from "./types.js" */
+/** @import { Day, HoursKind, MonthStat, Settings } from "./types.js" */
 import { addDays, groupKey, isWeekday, startOfWeekSunday } from "./dates.js";
-import { OFF_KINDS, countsInAverage, isOpen, offKindOf, presenceOf, resolveDay } from "./days.js";
+import { HOURS_KINDS, countsInAverage, isOpen, kindOf, presenceOf, resolveDay } from "./days.js";
 
 /** Longest a tracking month can run past its calendar month's 1st, days. */
 const GROUP_SCAN_DAYS = 40;
@@ -84,14 +84,14 @@ export function monthlyStats(days, settings, today) {
  * @typedef {object} Breakdown
  * @property {number} workdays  Weekdays counted (the presence denominator).
  * @property {number} present
- * @property {number} office    Office days with hours, PTO or an open punch.
+ * @property {number} office    Days with office time (or an open punch), whatever else they had.
  * @property {number} wfh
  * @property {number} ooo
  * @property {number} pco
  * @property {number} sick
  * @property {number} holiday
- * @property {Record<OffKind, { days: number, hours: number }>} leave
- *   Hours off by kind, and the days that had any (a PTO day counts as a PTO day even at 0h).
+ * @property {Record<HoursKind, { days: number, hours: number }>} kinds
+ *   WFH and hours off by kind, and the days that had any (a PTO day counts as a PTO day even at 0h).
  * @property {string[]} missing Weekdays with nothing logged (no record, or a blank Office day), oldest first.
  */
 
@@ -124,7 +124,7 @@ export function weekdayBreakdown(days, settings, today, inRange = () => true) {
     pco: 0,
     sick: 0,
     holiday: 0,
-    leave: { pto: { days: 0, hours: 0 }, sick: { days: 0, hours: 0 }, pco: { days: 0, hours: 0 } },
+    kinds: { wfh: { days: 0, hours: 0 }, pto: { days: 0, hours: 0 }, sick: { days: 0, hours: 0 }, pco: { days: 0, hours: 0 } },
     missing: [],
   };
 
@@ -148,18 +148,20 @@ export function weekdayBreakdown(days, settings, today, inRange = () => true) {
 
       b.present += present;
 
-      for (const kind of OFF_KINDS) {
-        const hours = r.leave[kind] ?? 0;
+      for (const kind of HOURS_KINDS) {
+        const hours = r.kinds[kind] ?? 0;
 
-        if (hours > 0 || offKindOf(day.status) === kind) {
-          b.leave[kind].days++;
-          b.leave[kind].hours += hours;
+        if (hours > 0 || kindOf(day.status) === kind) {
+          b.kinds[kind].days++;
+          b.kinds[kind].hours += hours;
         }
       }
 
+      // An office day is any day you went in, whatever else it had.
+      if (r.work !== null || r.open) b.office++;
+
       if (day.status !== "office") b[day.status]++;
-      else if (present) b.office++;
-      else b.missing.push(date);
+      else if (!present) b.missing.push(date);
     }
   }
 

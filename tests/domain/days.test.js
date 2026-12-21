@@ -112,22 +112,39 @@ describe("hours off", () => {
   const day = (status, entry) => ({ ...plain("2026-11-12", status), recorded: { ...EMPTY_ENTRY, ...entry } });
 
   test("a blank day-off kind is the rest of a full day", () => {
-    assert.deepEqual(resolveDay(plain("2026-11-12", "sick"), DEFAULT_SETTINGS).leave, { pto: null, sick: 8, pco: null });
+    assert.deepEqual(resolveDay(plain("2026-11-12", "sick"), DEFAULT_SETTINGS).kinds, { wfh: null, pto: null, sick: 8, pco: null });
 
     const r = resolveDay(day("sick", { start: "09:00", end: "12:00", pto: 2 }), DEFAULT_SETTINGS);
 
-    assert.deepEqual([r.work, r.leave.pto, r.leave.sick, r.off, r.total], [3, 2, 3, 5, 8]);
+    assert.deepEqual([r.work, r.kinds.pto, r.kinds.sick, r.off, r.total], [3, 2, 3, 5, 8]);
   });
 
   test("office, sick and vacation mix in one day; entered hours are kept as is", () => {
     const r = resolveDay(day("office", { start: "09:00", end: "13:00", pto: 2, sick: 2 }), DEFAULT_SETTINGS);
 
-    assert.deepEqual([r.work, r.leave.pto, r.leave.sick, r.leave.pco, r.total], [4, 2, 2, null, 8]);
+    assert.deepEqual([r.work, r.kinds.pto, r.kinds.sick, r.kinds.pco, r.total], [4, 2, 2, null, 8]);
     assert.equal(resolveDay(day("ooo", { pto: 4 }), DEFAULT_SETTINGS).off, 4);
   });
 
+  test("WFH hours add to a day with office time; a day only at home stays out", () => {
+    const mixed = day("office", { start: "09:00", end: "13:00", wfh: 4 });
+    const r = resolveDay(mixed, DEFAULT_SETTINGS);
+
+    assert.deepEqual([r.work, r.kinds.wfh, r.total, presenceOf(mixed, r), countsInAverage(mixed, r)], [4, 4, 8, 1, true]);
+
+    const home = plain("2026-11-12", "wfh");
+    const h = resolveDay(home, DEFAULT_SETTINGS);
+
+    assert.deepEqual([h.kinds.wfh, h.total, presenceOf(home, h), countsInAverage(home, h)], [8, null, 0, false]);
+
+    const homeAndPto = day("wfh", { pto: 4 });
+    const hp = resolveDay(homeAndPto, DEFAULT_SETTINGS);
+
+    assert.deepEqual([hp.kinds.wfh, hp.kinds.pto, presenceOf(homeAndPto, hp)], [4, 4, 1]);
+  });
+
   test("while the clock runs, the rest of the day isn't filled in", () => {
-    assert.equal(resolveDay(day("sick", { start: "09:00" }), DEFAULT_SETTINGS).leave.sick, null);
+    assert.equal(resolveDay(day("sick", { start: "09:00" }), DEFAULT_SETTINGS).kinds.sick, null);
   });
 });
 

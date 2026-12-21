@@ -1,5 +1,5 @@
-/** @import { Day, DayStatus, Entry, HoursOff, OffKind, Resolved, Settings } from "./types.js" */
-import { LEAVE_STATUSES } from "./constants.js";
+/** @import { Day, DayStatus, Entry, HoursByKind, HoursKind, OffKind, Resolved, Settings } from "./types.js" */
+import { HOURS_STATUSES } from "./constants.js";
 import { roundTime } from "./rounding.js";
 import { isTime, spanHours } from "./time.js";
 
@@ -24,14 +24,14 @@ export function timesheetHours(a) {
 }
 
 /**
- * Some of the day was worked: an Office day, or a PTO / Sick / PCO day with
- * clock times or hours (a partial day off). Such days are checked against
- * the timesheet like any office day.
+ * Some of the day was worked in the office: an Office day, or a day of
+ * another type (WFH, PTO, Sick, PCO) with clock times or hours too. Such
+ * days are checked against the timesheet like any office day.
  * @param {Day} day
  */
 export function isWorkDay(day) {
   if (day.status === "office") return true;
-  if (!LEAVE_STATUSES.includes(day.status)) return false;
+  if (!HOURS_STATUSES.includes(day.status)) return false;
 
   /** @param {Entry | null} e */
   const worked = (e) => !!e && (isTime(e.start) || e.hours !== null);
@@ -40,28 +40,32 @@ export function isWorkDay(day) {
 }
 
 /** @type {Readonly<Entry>} */
-export const EMPTY_ENTRY = Object.freeze({ start: null, end: null, hours: null, pto: null, sick: null, pco: null });
+export const EMPTY_ENTRY = Object.freeze({ start: null, end: null, hours: null, pto: null, sick: null, pco: null, wfh: null });
 
 /** @type {readonly OffKind[]} */
 export const OFF_KINDS = Object.freeze(["pto", "sick", "pco"]);
 
-/**
- * The kind of hours off a day type stands for: PTO, Sick or PCO. null for the rest.
- * @param {DayStatus} status
- * @returns {OffKind | null}
- */
-export const offKindOf = (status) => (status === "ooo" ? "pto" : status === "sick" ? "sick" : status === "pco" ? "pco" : null);
+/** @type {readonly HoursKind[]} */
+export const HOURS_KINDS = Object.freeze(["wfh", "pto", "sick", "pco"]);
 
 /**
- * An entry's hours off, by kind, as entered.
- * @param {Entry | null | undefined} e
- * @returns {HoursOff}
+ * The kind of hours a day type stands for: WFH, PTO, Sick or PCO. null for Office and Holiday.
+ * @param {DayStatus} status
+ * @returns {HoursKind | null}
  */
-export const hoursOff = (e) => ({ pto: e?.pto ?? null, sick: e?.sick ?? null, pco: e?.pco ?? null });
+export const kindOf = (status) =>
+  status === "ooo" ? "pto" : status === "sick" ? "sick" : status === "pco" ? "pco" : status === "wfh" ? "wfh" : null;
+
+/**
+ * An entry's hours by kind, as entered.
+ * @param {Entry | null | undefined} e
+ * @returns {HoursByKind}
+ */
+export const hoursBy = (e) => ({ wfh: e?.wfh ?? null, pto: e?.pto ?? null, sick: e?.sick ?? null, pco: e?.pco ?? null });
 
 /**
  * Sum of hours off; null when none is entered.
- * @param {HoursOff} leave
+ * @param {HoursByKind} leave
  */
 export function totalOff(leave) {
   const values = OFF_KINDS.map((k) => leave[k]).filter((v) => v !== null);
@@ -121,45 +125,46 @@ export function resolveDay(day, settings) {
 
   const open = !verified && isOpen(day);
   const work = open ? null : entry.hours;
-  // Hours off are yours to enter; the timesheet confirms the work. A day that
-  // only has timesheet numbers (imported) takes them from there.
-  const leave = hoursOff(day.recorded ?? day.actual);
-  const kind = offKindOf(day.status);
+  // WFH and hours off are yours to enter; the timesheet confirms the office
+  // time. A day that only has timesheet numbers (imported) takes them from there.
+  const kinds = hoursBy(day.recorded ?? day.actual);
+  const kind = kindOf(day.status);
 
-  // A PTO / Sick / PCO day with its hours left blank is off for the rest of a
-  // full (target) day: 8h on a day off, 4h after 4h worked. Not while the
-  // clock is running: the rest isn't known yet.
-  if (kind && leave[kind] === null && !open) {
-    const others = OFF_KINDS.reduce((sum, k) => sum + (k === kind ? 0 : (leave[k] ?? 0)), 0);
+  // A blank of the day type's own kind is the rest of a full (target) day:
+  // 8h for a whole day, 4h after 4h worked. Not while the clock is running:
+  // the rest isn't known yet.
+  if (kind && kinds[kind] === null && !open) {
+    const others = HOURS_KINDS.reduce((sum, k) => sum + (k === kind ? 0 : (kinds[k] ?? 0)), 0);
 
-    leave[kind] = Math.max(0, settings.target - (work ?? 0) - others);
+    kinds[kind] = Math.max(0, settings.target - (work ?? 0) - others);
   }
 
-  const off = totalOff(leave);
-  const total = work === null && off === null ? null : (work ?? 0) + (off ?? 0);
+  const off = totalOff(kinds);
+  // WFH hours add to a day you were in; a day only at home stays out of the numbers.
+  const wfh = work !== null ? (kinds.wfh ?? 0) : 0;
+  const total = work === null && off === null ? null : (work ?? 0) + wfh + (off ?? 0);
 
-  return { verified, open, entry, work, leave, off, total };
+  return { verified, open, entry, work, kinds, off, total };
 }
 
 /**
- * Average hours count non-WFH days with work hours (work + PTO, like the
- * timesheet's "hours with PTO"). PTO-only, WFH, Holiday and blank days are left out.
+ * Average hours count days with office time (work + hours off, like the
+ * timesheet's "hours with PTO"). Days only at home or off, Holidays and blank days are left out.
  * @param {Day} day
  * @param {Resolved} r
  */
-export const countsInAverage = (day, r) => day.status !== "wfh" && day.status !== "holiday" && r.work !== null;
+export const countsInAverage = (day, r) => day.status !== "holiday" && r.work !== null;
 
 /**
- * Matches the official dashboard: WFH = 0. PTO, PCO and Holiday = 1. Sick = 1
- * with sick hours: blank means a full day, and only an explicit 0 makes it
- * absent (no timesheet row). Office = 1 when the day has hours, hours off
- * or an open punch, else 0.
+ * Matches the official dashboard: a day at home = 0. PTO, PCO and Holiday =
+ * 1. Sick = 1 with sick hours: blank means a full day, and only an explicit
+ * 0 makes it absent (no timesheet row). Otherwise 1 when the day has office
+ * time, an open punch or hours off: WFH 4h + office 4h is present.
  * @param {Day} day
  * @param {Resolved} r
  * @returns {0 | 1}
  */
 export function presenceOf(day, r) {
-  if (day.status === "wfh") return 0;
   if (day.status === "ooo" || day.status === "pco" || day.status === "holiday") return 1;
 
   return r.work !== null || (r.off ?? 0) > 0 || r.open ? 1 : 0;
@@ -215,7 +220,7 @@ export const unverifyFuture = (day, today) => (day.date > today ? unmatchDay(day
  */
 export function isBlankDay(day) {
   /** @param {Entry | null} e */
-  const empty = (e) => !e || (!e.start && !e.end && e.hours === null && totalOff(hoursOff(e)) === null);
+  const empty = (e) => !e || (!e.start && !e.end && e.hours === null && totalOff(hoursBy(e)) === null);
 
   return day.status === "office" && empty(day.recorded) && empty(day.actual);
 }

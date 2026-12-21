@@ -8,11 +8,11 @@ import { createCleanupGroup } from "lume-js/addons";
 import { classToggle, show } from "lume-js/handlers";
 import { STATUS_LABEL } from "../../domain/constants.js";
 import { isWeekday, pad2, toDateKey } from "../../domain/dates.js";
-import { hoursOff, isWorkDay, resolveDay, totalOff } from "../../domain/days.js";
+import { hoursBy, isWorkDay, resolveDay, totalOff } from "../../domain/days.js";
 import { leaveRows } from "../../domain/shift.js";
 import { neededAverage } from "../../domain/stats.js";
 import { toMinutes } from "../../domain/time.js";
-import { formatClock, formatDay, formatHours, formatLongDate, formatTime, formatOff } from "../../lib/format.js";
+import { formatClock, formatDay, formatHours, formatLongDate, formatTime, formatKinds } from "../../lib/format.js";
 import { model } from "../../state/model.js";
 import { clockIn, clockOut, data, flush, setTodayStatus, toast, ui } from "../../state/store.js";
 import { registerActions } from "../actions.js";
@@ -62,7 +62,7 @@ export function mountNow() {
         const overnight = open.date === toDateKey(now) ? 0 : 1440;
         const elapsed = Math.max(0, (minutesOf(now) + now.getSeconds() / 60 + overnight - toMinutes(open.recorded.start)) / 60);
 
-        const off = formatOff(hoursOff(open.recorded));
+        const off = formatKinds(hoursBy(open.recorded));
         const pto = off ? ` + ${off}` : "";
 
         view.detailLine = `Started ${formatTime(open.recorded.start)} · ${formatHours(elapsed, 1)} so far${pto} ✎`;
@@ -102,12 +102,13 @@ export function mountNow() {
         view.detailLine = `${todayHoliday.note ?? "Enjoy the day off"}${todayHoliday.observedFrom ? ` (observed for ${formatDay(todayHoliday.observedFrom, { year: false })})` : ""}`;
       } else if (todayDay && !isWorkDay(todayDay)) {
         view.statusLine = `Today: ${STATUS_LABEL[todayDay.status]}`;
-        view.detailLine = formatOff(resolveDay(todayDay, settings).leave) || "Not an office day";
+        view.detailLine = formatKinds(resolveDay(todayDay, settings).kinds) || "Not an office day";
       } else if (todayDay?.recorded?.start && todayDay.recorded.end) {
         const r = resolveDay(todayDay, settings);
 
         view.statusLine = todayDay.status === "office" ? "Done for today" : `Done for today · ${STATUS_LABEL[todayDay.status]}`;
-        const pto = r.off ? ` + ${formatOff(r.leave)} = ${formatHours(r.total)}` : "";
+        const kinds = formatKinds(r.kinds);
+        const pto = kinds ? ` + ${kinds} = ${formatHours(r.total)}` : "";
 
         view.detailLine = `${formatTime(todayDay.recorded.start)} → ${formatTime(todayDay.recorded.end)} · ${formatHours(r.work)}${pto}${r.verified ? "" : " *"} ✎`;
         view.detailStatic = false;
@@ -144,7 +145,8 @@ export function mountNow() {
         stat,
         paceHours: needed,
         targetHours: settings.target,
-        pto: totalOff(hoursOff(openDay.recorded)) ?? 0,
+        // Hours off and WFH hours already logged today add to the day.
+        pto: (totalOff(hoursBy(openDay.recorded)) ?? 0) + (openDay.recorded?.wfh ?? 0),
       });
 
       if (!rows.length) {

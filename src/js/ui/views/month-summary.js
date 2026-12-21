@@ -2,9 +2,9 @@
 import { batch, effect } from "lume-js";
 import { createCleanupGroup } from "lume-js/addons";
 import { groupKey, startOfWeekSunday } from "../../domain/dates.js";
-import { OFF_KINDS } from "../../domain/days.js";
+import { HOURS_KINDS } from "../../domain/days.js";
 import { weekdayBreakdown } from "../../domain/stats.js";
-import { OFF_LABEL, formatDateRange, formatDay, formatHours, formatPercent, monthLong, monthName, plural } from "../../lib/format.js";
+import { KIND_LABEL, formatDateRange, formatDay, formatHours, formatPercent, monthLong, monthName, plural } from "../../lib/format.js";
 import { model } from "../../state/model.js";
 import { data, ui, updateSettings } from "../../state/store.js";
 import { registerActions } from "../actions.js";
@@ -158,10 +158,9 @@ export function mountMonthSummary() {
           ${statGrid([
             { label: "Office days", value: b.office },
             { label: "Presence", value: formatPercent(st?.presencePct) },
-            { label: "WFH", value: b.wfh },
-            ...OFF_KINDS.filter((k) => k !== "pco" || b.leave.pco.days).map((k) => ({
-              label: OFF_LABEL[k],
-              value: b.leave[k].days ? `${b.leave[k].days}d · ${formatHours(b.leave[k].hours)}` : 0,
+            ...HOURS_KINDS.filter((k) => k !== "pco" || b.kinds.pco.days).map((k) => ({
+              label: KIND_LABEL[k],
+              value: b.kinds[k].days ? `${b.kinds[k].days}d · ${formatHours(b.kinds[k].hours)}` : 0,
             })),
             ...(b.holiday ? [{ label: "Holiday", value: b.holiday }] : []),
             ...(b.missing.length

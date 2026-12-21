@@ -178,13 +178,15 @@ describe("weekdayBreakdown", () => {
 
     assert.deepEqual(
       [b.workdays, b.present, b.office, b.wfh, b.ooo, b.pco, b.sick, b.holiday],
-      // Blank Sick and PCO days are full days off; the partial Sick day counts as Sick, present.
-      [10, 7, 2, 1, 1, 1, 2, 1],
+      // Blank Sick and PCO days are full days off. The partial Sick day counts
+      // as Sick and, having office time, as an office day too.
+      [10, 7, 3, 1, 1, 1, 2, 1],
     );
 
     // Each kind of hours off with its days. Blank PCO = 8h; the partial Sick
     // day has 5h sick, the blank Sick day 8h.
-    assert.deepEqual(b.leave, {
+    assert.deepEqual(b.kinds, {
+      wfh: { days: 1, hours: 8 },
       pto: { days: 2, hours: 12 },
       sick: { days: 2, hours: 13 },
       pco: { days: 1, hours: 8 },

@@ -11,7 +11,7 @@
 export const office = (date, start, end) => ({
   date,
   status: "office",
-  recorded: { start, end, hours: null, pto: null, sick: null, pco: null },
+  recorded: { start, end, hours: null, pto: null, sick: null, pco: null, wfh: null },
   actual: null,
   note: null,
 });

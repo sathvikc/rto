@@ -42,7 +42,7 @@ describe("day parts", () => {
 
     assert.deepEqual(summary(day), ["office:09:00-12:00", "sick:rest"]);
     assert.equal(day.status, "sick");
-    assert.deepEqual([resolveDay(day, DEFAULT_SETTINGS).leave.sick, resolveDay(day, DEFAULT_SETTINGS).total], [5, 8]);
+    assert.deepEqual([resolveDay(day, DEFAULT_SETTINGS).kinds.sick, resolveDay(day, DEFAULT_SETTINGS).total], [5, 8]);
   });
 
   test("only one kind can be the rest of the day", () => {
@@ -60,11 +60,22 @@ describe("day parts", () => {
     assert.deepEqual(summary(day), ["office:08:30-12:30", "ooo:4"]);
   });
 
-  test("a whole-day type replaces the parts; a part replaces a whole-day type", () => {
-    const wfh = add(add(office(DATE, "09:00", "13:00"), { status: "sick", hours: 4 }), { status: "wfh" });
+  test("a Holiday replaces the parts; a part replaces a Holiday", () => {
+    const holiday = add(add(office(DATE, "09:00", "13:00"), { status: "sick", hours: 4 }), { status: "holiday" });
 
-    assert.deepEqual(summary(wfh), ["wfh:undefined-undefined"]);
-    assert.deepEqual(summary(add(wfh, { status: "ooo", hours: null })), ["ooo:rest"]);
+    assert.deepEqual(summary(holiday), ["holiday:undefined-undefined"]);
+    assert.deepEqual(summary(add(holiday, { status: "ooo", hours: null })), ["ooo:rest"]);
+  });
+
+  test("WFH is a part like the others: home, office and sick in one day", () => {
+    let day = add(null, { status: "wfh", hours: 3 });
+
+    day = add(day, { status: "office", start: "12:00", end: "15:00" });
+    day = add(day, { status: "sick", hours: null });
+
+    assert.deepEqual(summary(day), ["office:12:00-15:00", "wfh:3", "sick:rest"]);
+    assert.equal(resolveDay(day, DEFAULT_SETTINGS).total, 8);
+    assert.deepEqual(summary(plain(DATE, "wfh")), ["wfh:rest"]);
   });
 
   test("removing parts: the type follows what's left, and the last part removes the day", () => {

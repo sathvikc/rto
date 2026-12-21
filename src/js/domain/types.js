@@ -11,10 +11,12 @@
  * @property {number | null} pto     Hours off as PTO (vacation).
  * @property {number | null} [sick]  Hours off sick.
  * @property {number | null} [pco]   Hours off as paid caregiver leave.
+ * @property {number | null} [wfh]   Hours worked from home.
  *
- * @typedef {"pto" | "sick" | "pco"} OffKind  A kind of hours off. One day can mix them with work.
+ * @typedef {"pto" | "sick" | "pco"} OffKind  A kind of hours off.
+ * @typedef {"wfh" | OffKind} HoursKind  Hours a day can have besides office time. One day can mix them.
  *
- * @typedef {Record<OffKind, number | null>} HoursOff
+ * @typedef {Record<HoursKind, number | null>} HoursByKind
  *
  * @typedef {object} Day
  * @property {string} date             "YYYY-MM-DD"
@@ -55,9 +57,9 @@
  * @property {boolean} open     Clocked in, not yet out.
  * @property {Entry} entry      The entry used (timesheet, or predicted from your punch).
  * @property {number | null} work
- * @property {HoursOff} leave         Hours off by kind. A blank on a PTO / Sick / PCO day is the rest of a full day.
- * @property {number | null} off       All hours off.
- * @property {number | null} total  work + off
+ * @property {HoursByKind} kinds     WFH and hours off by kind. A blank of the day type's own kind is the rest of a full day.
+ * @property {number | null} off       All hours off (PTO + Sick + PCO).
+ * @property {number | null} total  work + off, plus WFH hours on a day you were in
  *
  * @typedef {object} MonthStat
  * @property {string} key            Group month "YYYY-MM".

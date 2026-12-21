@@ -102,15 +102,15 @@ export function formatDateRange(from, to) {
 /** "2026-11-26" -> "Thu" @param {string} key */
 export const weekdayShort = (key) => parseDateKey(key).toLocaleDateString(LOCALE, { weekday: "short" });
 
-/** @type {Readonly<Record<import("../domain/types.js").OffKind, string>>} */
-export const OFF_LABEL = Object.freeze({ pto: "PTO", sick: "Sick", pco: "PCO" });
+/** @type {Readonly<Record<import("../domain/types.js").HoursKind, string>>} */
+export const KIND_LABEL = Object.freeze({ wfh: "WFH", pto: "PTO", sick: "Sick", pco: "PCO" });
 
 /**
- * Hours off by kind, e.g. "4h PTO · 2h Sick". Zero and blank kinds are left out.
- * @param {import("../domain/types.js").HoursOff} leave
+ * Hours by kind, e.g. "4h WFH · 2h Sick". Zero and blank kinds are left out.
+ * @param {import("../domain/types.js").HoursByKind} kinds
  */
-export const formatOff = (leave) =>
-  /** @type {const} */ (["pto", "sick", "pco"])
-    .filter((k) => (leave[k] ?? 0) > 0)
-    .map((k) => `${formatHours(leave[k])} ${OFF_LABEL[k]}`)
+export const formatKinds = (kinds) =>
+  /** @type {const} */ (["wfh", "pto", "sick", "pco"])
+    .filter((k) => (kinds[k] ?? 0) > 0)
+    .map((k) => `${formatHours(kinds[k])} ${KIND_LABEL[k]}`)
     .join(" · ");

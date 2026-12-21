@@ -9,7 +9,7 @@ import { createCleanupGroup } from "lume-js/addons";
 import { boolAttr, show } from "lume-js/handlers";
 import { STATUSES, STATUS_LABEL } from "../../domain/constants.js";
 import { addDays, isDateKey, isWeekday } from "../../domain/dates.js";
-import { EMPTY_ENTRY, OFF_KINDS, isOpen, offKindOf, predictEntry, resolveDay } from "../../domain/days.js";
+import { EMPTY_ENTRY, HOURS_KINDS, isOpen, kindOf, predictEntry, resolveDay } from "../../domain/days.js";
 import { dayParts, isWholeDay, withPart, withoutPart } from "../../domain/parts.js";
 import { round2, spanHours } from "../../domain/time.js";
 import { formatDay, formatHours, formatTime } from "../../lib/format.js";
@@ -21,13 +21,13 @@ import { actionButton } from "../components/button.js";
 import { segmentButtons } from "../components/segmented.js";
 import { byId, html, render } from "../dom.js";
 
-/** @import { Day, DayStatus, Entry, OffKind } from "../../domain/types.js" */
+/** @import { Day, DayStatus, Entry, HoursKind } from "../../domain/types.js" */
 /** @import { DayPart } from "../../domain/parts.js" */
 
 /** @type {Readonly<Record<DayStatus, string>>} */
 const STATUS_HINT = {
   office: "Your clock times. Counts toward presence and your average (work + hours off).",
-  wfh: "The whole day from home: presence 0, not in your average. Replaces the day's other parts.",
+  wfh: "Hours from home. A day only at home: presence 0, not in your average. Next to office time, they add to the day.",
   ooo: "Vacation or out of office: counts as present. Add it next to your work time for a partial day.",
   pco: "Paid caregiver leave: counts as present. Add it next to your work time for a partial day.",
   sick: "Counts as present. 0 hours = absent, like the timesheet. Add it next to your work time for a partial day.",
@@ -37,7 +37,7 @@ const STATUS_HINT = {
 const STATUS_OPTIONS = STATUSES.map((s) => /** @type {const} */ ([s, STATUS_LABEL[s]]));
 
 /** Form keys holding each kind's hours off. */
-const OFF_FIELD = /** @type {const} */ ({ pto: "rPto", sick: "rSick", pco: "rPco" });
+const OFF_FIELD = /** @type {const} */ ({ wfh: "rWfh", pto: "rPto", sick: "rSick", pco: "rPco" });
 
 /** Thrown for a message to show under the form. */
 class FormError extends Error {}
@@ -83,11 +83,10 @@ function partText(part, day) {
   }
 
   if (part.status === "holiday") return day.note ? `${label} · ${day.note}` : label;
-  if (part.status === "wfh") return label;
 
   if (part.rest) {
-    const kind = /** @type {OffKind} */ (offKindOf(part.status));
-    const hours = resolveDay(day, data.settings).leave[kind];
+    const kind = /** @type {HoursKind} */ (kindOf(part.status));
+    const hours = resolveDay(day, data.settings).kinds[kind];
 
     return `${label} · rest of the day${hours === null ? "" : ` (${formatHours(hours)})`}`;
   }
@@ -105,8 +104,9 @@ export function mountDayDialog() {
   const deleteDialog = byId("delete-dialog", HTMLDialogElement);
   const deleteText = byId("delete-text");
 
-  /** @type {Record<OffKind, HTMLInputElement>} */
+  /** @type {Record<HoursKind, HTMLInputElement>} */
   const offInputs = {
+    wfh: byId("f-rwfh", HTMLInputElement),
     pto: byId("f-rpto", HTMLInputElement),
     sick: byId("f-rsick", HTMLInputElement),
     pco: byId("f-rpco", HTMLInputElement),
@@ -125,6 +125,7 @@ export function mountDayDialog() {
     rPto: "",
     rSick: "",
     rPco: "",
+    rWfh: "",
     verified: false,
     aStart: "",
     aEnd: "",
@@ -137,6 +138,7 @@ export function mountDayDialog() {
     isPto: false,
     isSick: false,
     isPco: false,
+    isWfh: false,
     isHoliday: false,
     showMore: true,
     showNote: true,
@@ -191,7 +193,7 @@ export function mountDayDialog() {
       );
 
       const office = status === "office";
-      const kind = offKindOf(status);
+      const kind = kindOf(status);
 
       Object.assign(form, {
         title: day ? formatDay(date, { year: false }) : "Add a day",
@@ -201,6 +203,7 @@ export function mountDayDialog() {
         isPto: status === "ooo",
         isSick: status === "sick",
         isPco: status === "pco",
+        isWfh: status === "wfh",
         isHoliday: status === "holiday",
         showMore: status !== "holiday",
         showNote: status !== "holiday",
@@ -214,7 +217,7 @@ export function mountDayDialog() {
         const worked =
           rStart && rEnd ? (predictEntry({ ...EMPTY_ENTRY, start: rStart, end: rEnd }, settings)?.hours ?? 0) : (num(rHours) ?? 0);
 
-        const others = OFF_KINDS.reduce((sum, k) => sum + (k === kind ? 0 : (num(form[OFF_FIELD[k]]) ?? 0)), 0);
+        const others = HOURS_KINDS.reduce((sum, k) => sum + (k === kind ? 0 : (num(form[OFF_FIELD[k]]) ?? 0)), 0);
         const rest = round2(Math.max(0, settings.target - worked - others));
 
         offInputs[kind].placeholder = running ? "rest" : String(rest);
@@ -265,7 +268,7 @@ export function mountDayDialog() {
     const day = findDay(date);
     const parts = dayParts(day);
     const work = parts.find((p) => p.status === "office");
-    const off = Object.fromEntries(parts.filter((p) => offKindOf(p.status)).map((p) => [offKindOf(p.status), p.hours]));
+    const off = Object.fromEntries(parts.filter((p) => kindOf(p.status)).map((p) => [kindOf(p.status), p.hours]));
     const a = day?.actual;
 
     Object.assign(form, {
@@ -277,6 +280,7 @@ export function mountDayDialog() {
       rPto: numText(off.pto),
       rSick: numText(off.sick),
       rPco: numText(off.pco),
+      rWfh: numText(off.wfh),
       verified: Boolean(a),
       aStart: a?.start ?? "",
       aEnd: a?.end ?? "",
@@ -344,7 +348,7 @@ export function mountDayDialog() {
       return { status: "office", start: f.rStart || null, end: f.rEnd || null, hours: f.rStart ? null : hours };
     }
 
-    const kind = offKindOf(f.status);
+    const kind = kindOf(f.status);
 
     if (kind) return { status: f.status, hours: hoursField(f[OFF_FIELD[kind]], `${STATUS_LABEL[f.status]} hours`) };
 

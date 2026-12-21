@@ -193,17 +193,20 @@
           </ui-help>
 
           <ui-help summary="Day types and hours off">
-            <p><b>Office</b> counts toward presence and your average (work + hours off). <b>WFH</b>: not present, not in your average.</p>
             <p>
-              <b>PTO</b> (vacation, out of office), <b>Sick</b> and <b>PCO</b> (paid caregiver leave) count as present. Leave their hours
-              blank and they fill the rest of a full day (8h for a whole day off, 4h after 4h worked). A full day off isn't part of your
-              average. Sick hours set to 0 make the day absent, like the timesheet.
+              <b>Office</b> counts toward presence and your average (work + hours off). <b>WFH</b> hours: a day only at home is not present
+              and not in your average; next to office time they add to the day.
             </p>
             <p>
-              <b>Mix and match</b>: a day is built from parts. Open the day, pick a type and save: Office for your clock times, PTO, Sick or
-              PCO for hours off. Open it again to add another part; "This day" lists them, and × removes one. For example: Office 9–1, then
-              Sick with the hours left blank for the rest of the day. Already clocked in? The clock keeps running. WFH and Holiday are whole
-              days and replace the other parts.
+              <b>PTO</b> (vacation, out of office), <b>Sick</b> and <b>PCO</b> (paid caregiver leave) count as present. Leave the hours of
+              WFH, PTO, Sick or PCO blank and they fill the rest of a full day (8h for a whole day off, 4h after 4h worked). A full day off
+              isn't part of your average. Sick hours set to 0 make the day absent, like the timesheet.
+            </p>
+            <p>
+              <b>Mix and match</b>: a day is built from parts. Open the day, pick a type and save: Office for your clock times, WFH, PTO,
+              Sick or PCO for hours. Open it again to add another part; "This day" lists them, and × removes one. For example: Office 9–1,
+              then Sick with the hours left blank for the rest of the day. Already clocked in? The clock keeps running. A Holiday is a whole
+              day and replaces the other parts.
             </p>
           </ui-help>
 
@@ -315,6 +318,9 @@
           <p class="field__hint tabular" data-bind="preview"></p>
         </div>
 
+        <ui-field label="WFH hours" show="isWfh">
+          <input id="f-rwfh" class="input input--compact" type="text" inputmode="decimal" autocomplete="off" data-bind="rWfh" />
+        </ui-field>
         <ui-field label="PTO hours" show="isPto">
           <input id="f-rpto" class="input input--compact" type="text" inputmode="decimal" autocomplete="off" data-bind="rPto" />
         </ui-field>

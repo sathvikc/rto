@@ -25,7 +25,15 @@ const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v)
 function entryFrom(v) {
   if (!isObject(v)) return null;
 
-  return { start: time(v.start), end: time(v.end), hours: num(v.hours), pto: num(v.pto), sick: num(v.sick), pco: num(v.pco) };
+  return {
+    start: time(v.start),
+    end: time(v.end),
+    hours: num(v.hours),
+    pto: num(v.pto),
+    sick: num(v.sick),
+    pco: num(v.pco),
+    wfh: num(v.wfh),
+  };
 }
 
 /**

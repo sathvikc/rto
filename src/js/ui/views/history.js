@@ -6,7 +6,7 @@ import { addDays, groupKey, startOfWeekMonday } from "../../domain/dates.js";
 import { weekdayBreakdown } from "../../domain/stats.js";
 import { canToggleMatch, isVerified, isWorkDay, predictEntry, resolveDay } from "../../domain/days.js";
 import { isTime } from "../../domain/time.js";
-import { formatDay, formatHours, formatTime, formatOff, monthName, plural } from "../../lib/format.js";
+import { formatDay, formatHours, formatTime, formatKinds, monthName, plural } from "../../lib/format.js";
 import { model } from "../../state/model.js";
 import { data, toggleMatch, ui, verifyAsPredicted } from "../../state/store.js";
 import { registerActions } from "../actions.js";
@@ -90,7 +90,9 @@ function dayCard(day, settings, today) {
 
   if (day.status === "holiday" && day.observedFrom) details.push(`Observed for ${formatDay(day.observedFrom, { year: false })}`);
 
-  if (r.off) details.push(`${formatOff(r.leave)}${r.work !== null ? ` · worked ${formatHours(r.work)}` : ""}`);
+  const kinds = formatKinds(r.kinds);
+
+  if (kinds) details.push(`${kinds}${r.work !== null ? ` · worked ${formatHours(r.work)}` : ""}`);
 
   const star = unverified && unverifiedMark();
 
