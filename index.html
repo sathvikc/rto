@@ -185,23 +185,25 @@
 
           <ui-help summary="Leave-by panel">
             <p>
-              While you're on the clock, Home shows when to leave for three goals (now, on pace for the month, a full day), with today's
-              timesheet hours (PTO included) and what your month average becomes for each. A tip says when the next quarter hour gets
-              credited.
+              While you're on the clock, Home shows when to leave for three goals (now, your target average, a full day), with today's
+              timesheet hours (hours off included). Each shows your month average through today, as if today were the last day counted. Days
+              after today never count. History has the month-end plan: the average needed on each office day left. A tip says when the next
+              quarter hour gets credited.
             </p>
           </ui-help>
 
-          <ui-help summary="Day types and PTO">
-            <p><b>Office</b> counts toward presence and your average (work + PTO). A few PTO hours on an office day are fine here too.</p>
+          <ui-help summary="Day types and hours off">
+            <p><b>Office</b> counts toward presence and your average (work + hours off). <b>WFH</b>: not present, not in your average.</p>
             <p>
-              <b>PTO</b> (vacation, out of office) and <b>PCO</b> (paid caregiver leave): a full day off counts as present but isn't part of
-              your average. <b>Sick</b> counts as present only with hours; without them the timesheet has no row for the day, so it's
-              absent. <b>WFH</b>: not present, not in your average.
+              <b>PTO</b> (vacation, out of office), <b>Sick</b> and <b>PCO</b> (paid caregiver leave) count as present. Leave their hours
+              blank and they fill the rest of a full day (8h for a whole day off, 4h after 4h worked). A full day off isn't part of your
+              average. Sick hours set to 0 make the day absent, like the timesheet.
             </p>
             <p>
-              <b>Partial day</b>: worked some of it and took the rest off? Pick PTO, Sick or PCO and enter your clock times plus the hours
-              off. Already clocked in? Edit today, switch the type and add the hours: the clock keeps running. A partial day counts like an
-              office day (work + hours off).
+              <b>Mix and match</b>: a day is built from parts. Open the day, pick a type and save: Office for your clock times, PTO, Sick or
+              PCO for hours off. Open it again to add another part; "This day" lists them, and × removes one. For example: Office 9–1, then
+              Sick with the hours left blank for the rest of the day. Already clocked in? The clock keeps running. WFH and Holiday are whole
+              days and replace the other parts.
             </p>
           </ui-help>
 
@@ -294,11 +296,13 @@
           </div>
         </ui-field>
 
-        <ui-field label="Day type">
+        <div id="f-parts" data-show="hasParts"></div>
+
+        <ui-field label="Add or change">
           <div id="f-status" class="seg seg--full" role="group"></div>
         </ui-field>
 
-        <div data-show="showTimes">
+        <div data-show="isOffice">
           <div class="field-grid">
             <ui-field label="Clock in">
               <input id="f-rstart" class="input" type="time" data-bind="rStart" />
@@ -311,29 +315,26 @@
           <p class="field__hint tabular" data-bind="preview"></p>
         </div>
 
-        <ui-field label="Hours off" note-bind="ptoLabelHint" show="showPto">
-          <div class="cluster pto-row">
-            <input
-              id="f-rpto"
-              class="input input--compact"
-              type="text"
-              inputmode="decimal"
-              autocomplete="off"
-              data-bind="rPto"
-              placeholder="0"
-            />
-            <button type="button" class="chip" data-action="set-pto" data-value="8">8h</button>
-            <button type="button" class="chip" data-action="set-pto" data-value="4">4h</button>
-            <button type="button" class="chip" data-action="set-pto" data-value="">None</button>
-          </div>
+        <ui-field label="PTO hours" show="isPto">
+          <input id="f-rpto" class="input input--compact" type="text" inputmode="decimal" autocomplete="off" data-bind="rPto" />
         </ui-field>
+        <ui-field label="Sick hours" show="isSick">
+          <input id="f-rsick" class="input input--compact" type="text" inputmode="decimal" autocomplete="off" data-bind="rSick" />
+        </ui-field>
+        <ui-field label="PCO hours" show="isPco">
+          <input id="f-rpco" class="input input--compact" type="text" inputmode="decimal" autocomplete="off" data-bind="rPco" />
+        </ui-field>
+        <ui-field label="Holiday name" show="isHoliday">
+          <input id="f-hname" class="input" type="text" autocomplete="off" data-bind="note" placeholder="e.g. Thanksgiving" />
+        </ui-field>
+        <p class="field__hint" data-bind="offNote" data-show="offNote"></p>
         <p class="field__hint" data-bind="statusHint"></p>
 
-        <details class="more" data-open="moreOpen">
+        <details class="more" data-open="moreOpen" data-show="showMore">
           <summary class="more__summary" data-bind="moreLabel"></summary>
 
           <div class="field-grid">
-            <ui-field label="Hours" note="(no times)" show="showTimes">
+            <ui-field label="Hours" note="(no times)" show="isOffice">
               <input
                 id="f-rhours"
                 class="input"
@@ -347,13 +348,14 @@
           </div>
 
           <fieldset class="fieldset" data-show="canVerify">
+            <!-- The timesheet confirms the work; hours off are your own parts. -->
             <legend class="fieldset__legend eyebrow">Timesheet</legend>
             <label class="switch">
               <input class="switch__input" type="checkbox" data-bind="verified" />
               <span>Verified against the official timesheet</span>
             </label>
             <div data-show="verified">
-              <div class="field-grid" data-show="showTimes">
+              <div class="field-grid">
                 <ui-field label="Timesheet in">
                   <input id="f-astart" class="input" type="time" data-bind="aStart" />
                 </ui-field>
@@ -362,7 +364,7 @@
                 </ui-field>
               </div>
               <div class="field-grid">
-                <ui-field label="Hours" show="showTimes">
+                <ui-field label="Hours">
                   <input
                     id="f-ahours"
                     class="input"
@@ -373,9 +375,6 @@
                     placeholder="from times"
                   />
                 </ui-field>
-                <ui-field label="PTO hours" show="showPto">
-                  <input id="f-apto" class="input" type="text" inputmode="decimal" autocomplete="off" data-bind="aPto" />
-                </ui-field>
               </div>
               <button type="button" class="link-btn" data-action="fill-predicted" data-show="canFill">
                 Fill from my entry (predicted rounding)
@@ -383,7 +382,7 @@
             </div>
           </fieldset>
 
-          <ui-field label="Note">
+          <ui-field label="Note" show="showNote">
             <input id="f-note" class="input" type="text" autocomplete="off" data-bind="note" placeholder="Optional" />
           </ui-field>
         </details>

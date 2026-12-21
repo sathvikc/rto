@@ -14,6 +14,7 @@ import {
   unmatchDay,
   unverifyFuture,
 } from "../../src/js/domain/days.js";
+import { EMPTY_ENTRY } from "../../src/js/domain/days.js";
 import { spanHours } from "../../src/js/domain/time.js";
 import { office, plain } from "../helpers.js";
 
@@ -50,14 +51,14 @@ describe("resolveDay", () => {
 });
 
 describe("presenceOf", () => {
-  test("WFH 0, OOO and Holiday 1, Sick 1 only with PTO, blank office 0", () => {
+  test("WFH 0, PTO and Holiday 1, Sick 1 unless 0 sick hours, blank office 0", () => {
     /** @param {import("../../src/js/domain/types.js").Day} d */
     const p = (d) => presenceOf(d, resolveDay(d, DEFAULT_SETTINGS));
 
     assert.equal(p(plain("2026-11-03", "wfh")), 0);
     assert.equal(p(plain("2026-11-04", "ooo")), 1);
-    assert.equal(p(plain("2026-11-05", "sick")), 0);
-    assert.equal(p({ ...plain("2026-11-05", "sick"), recorded: { start: null, end: null, hours: null, pto: 8 } }), 1);
+    assert.equal(p(plain("2026-11-05", "sick")), 1);
+    assert.equal(p({ ...plain("2026-11-05", "sick"), recorded: { start: null, end: null, hours: null, pto: null, sick: 0 } }), 0);
     assert.equal(p(plain("2026-11-26", "holiday")), 1);
     assert.equal(p(plain("2026-11-06", "office")), 0);
     assert.equal(p(office("2026-11-02", "09:00", "17:00")), 1);
@@ -103,11 +104,38 @@ describe("verification", () => {
   });
 });
 
+describe("hours off", () => {
+  /**
+   * @param {import("../../src/js/domain/types.js").DayStatus} status
+   * @param {Partial<import("../../src/js/domain/types.js").Entry>} entry
+   */
+  const day = (status, entry) => ({ ...plain("2026-11-12", status), recorded: { ...EMPTY_ENTRY, ...entry } });
+
+  test("a blank day-off kind is the rest of a full day", () => {
+    assert.deepEqual(resolveDay(plain("2026-11-12", "sick"), DEFAULT_SETTINGS).leave, { pto: null, sick: 8, pco: null });
+
+    const r = resolveDay(day("sick", { start: "09:00", end: "12:00", pto: 2 }), DEFAULT_SETTINGS);
+
+    assert.deepEqual([r.work, r.leave.pto, r.leave.sick, r.off, r.total], [3, 2, 3, 5, 8]);
+  });
+
+  test("office, sick and vacation mix in one day; entered hours are kept as is", () => {
+    const r = resolveDay(day("office", { start: "09:00", end: "13:00", pto: 2, sick: 2 }), DEFAULT_SETTINGS);
+
+    assert.deepEqual([r.work, r.leave.pto, r.leave.sick, r.leave.pco, r.total], [4, 2, 2, null, 8]);
+    assert.equal(resolveDay(day("ooo", { pto: 4 }), DEFAULT_SETTINGS).off, 4);
+  });
+
+  test("while the clock runs, the rest of the day isn't filled in", () => {
+    assert.equal(resolveDay(day("sick", { start: "09:00" }), DEFAULT_SETTINGS).leave.sick, null);
+  });
+});
+
 describe("partial days off", () => {
   /** A Sick day worked 09:00-13:00 with 4 sick hours. */
   const partialSick = () => ({
     ...plain("2026-11-12", "sick"),
-    recorded: { start: "09:00", end: "13:00", hours: null, pto: 4 },
+    recorded: { start: "09:00", end: "13:00", hours: null, pto: null, sick: 4 },
   });
 
   test("a leave day with clock times is a work day; a full day off is not", () => {
@@ -130,7 +158,7 @@ describe("partial days off", () => {
   });
 
   test("a running clock on a Sick day stays open", () => {
-    const day = { ...partialSick(), recorded: { start: "09:00", end: null, hours: null, pto: 4 } };
+    const day = { ...partialSick(), recorded: { start: "09:00", end: null, hours: null, pto: null, sick: 4 } };
 
     assert.equal(isOpen(day), true);
     assert.equal(resolveDay(day, DEFAULT_SETTINGS).open, true);

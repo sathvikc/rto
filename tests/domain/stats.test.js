@@ -8,18 +8,28 @@ import { office, plain } from "../helpers.js";
 const settings = DEFAULT_SETTINGS;
 
 describe("monthlyStats", () => {
-  test("presence counts weekdays in logged weeks; WFH 0, OOO 1, Sick without PTO 0", () => {
+  test("presence counts weekdays in logged weeks; WFH 0, PTO 1, Sick 1 unless 0 sick hours", () => {
     const days = [
       office("2026-11-02", "09:00", "17:00"),
       plain("2026-11-03", "wfh"),
       plain("2026-11-04", "ooo"),
-      plain("2026-11-05", "sick"),
+      { ...plain("2026-11-05", "sick"), recorded: { start: null, end: null, hours: null, pto: null, sick: 0 } },
       plain("2026-11-06", "office"),
     ];
 
     const [st] = monthlyStats(days, settings, "2026-11-06");
 
     assert.deepEqual([st.denom, st.present, st.presencePct, st.counted, st.wfh], [5, 2, 40, 1, 1]);
+  });
+
+  test("runs through today: planned future days are left out", () => {
+    const days = [office("2026-11-02", "09:00", "17:00"), office("2026-11-04", "09:00", "11:00"), office("2026-12-07", "09:00", "11:00")];
+    const stats = monthlyStats(days, settings, "2026-11-03");
+
+    assert.deepEqual(
+      stats.map((s) => [s.key, s.counted, s.avg]),
+      [["2026-11", 1, 8]],
+    );
   });
 
   test("Holiday days count as present but stay out of the average", () => {
@@ -161,16 +171,24 @@ describe("weekdayBreakdown", () => {
       plain("2026-11-10", "sick"),
       plain("2026-11-11", "holiday"),
       { ...office("2026-11-12", "09:00", "13:00"), recorded: { start: "09:00", end: "13:00", hours: null, pto: 4 } },
-      { ...plain("2026-11-13", "sick"), recorded: { start: "09:00", end: "12:00", hours: null, pto: 5 } },
+      { ...plain("2026-11-13", "sick"), recorded: { start: "09:00", end: "12:00", hours: null, pto: null, sick: 5 } },
     ];
 
     const b = weekdayBreakdown(days, settings, "2026-11-13");
 
     assert.deepEqual(
-      [b.workdays, b.present, b.office, b.wfh, b.ooo, b.pco, b.sick, b.holiday, b.ptoDays, b.ptoHours],
-      // Sick hours are not PTO: the partial Sick day counts as Sick, present.
-      [10, 6, 2, 1, 1, 1, 2, 1, 2, 12],
+      [b.workdays, b.present, b.office, b.wfh, b.ooo, b.pco, b.sick, b.holiday],
+      // Blank Sick and PCO days are full days off; the partial Sick day counts as Sick, present.
+      [10, 7, 2, 1, 1, 1, 2, 1],
     );
+
+    // Each kind of hours off with its days. Blank PCO = 8h; the partial Sick
+    // day has 5h sick, the blank Sick day 8h.
+    assert.deepEqual(b.leave, {
+      pto: { days: 2, hours: 12 },
+      sick: { days: 2, hours: 13 },
+      pco: { days: 1, hours: 8 },
+    });
 
     assert.deepEqual(b.missing, ["2026-11-05", "2026-11-06"]);
   });

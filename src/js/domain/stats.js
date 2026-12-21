@@ -1,6 +1,6 @@
-/** @import { Day, MonthStat, Settings } from "./types.js" */
+/** @import { Day, MonthStat, OffKind, Settings } from "./types.js" */
 import { addDays, groupKey, isWeekday, startOfWeekSunday } from "./dates.js";
-import { countsInAverage, isOpen, presenceOf, resolveDay } from "./days.js";
+import { OFF_KINDS, countsInAverage, isOpen, offKindOf, presenceOf, resolveDay } from "./days.js";
 
 /** Longest a tracking month can run past its calendar month's 1st, days. */
 const GROUP_SCAN_DAYS = 40;
@@ -12,7 +12,8 @@ const GROUP_SCAN_DAYS = 40;
  * least one non-holiday record in the month, up to today. Like the
  * official dashboard, a company holiday is an eligible day and counts as
  * present. A weekday with no record inside a logged week counts as
- * absent; a week with no records at all is not counted. Only day records are read, so
+ * absent; a week with no records at all is not counted. Days after today
+ * are left out. Only day records are read, so
  * settings can't change a past month's numbers.
  *
  * @param {Day[]} days
@@ -26,7 +27,10 @@ export function monthlyStats(days, settings, today) {
   /** @type {Map<string, Day[]>} */
   const groups = new Map();
 
+  // Numbers run through today: planned future days don't count yet.
   for (const day of days) {
+    if (day.date > today) continue;
+
     const key = groupKey(day.date, settings.grouping);
     const list = groups.get(key);
 
@@ -51,7 +55,7 @@ export function monthlyStats(days, settings, today) {
           counted++;
         }
 
-        if (!r.verified && !r.open && day.date <= today && (inAverage || day.status !== "office" || r.pto !== null)) {
+        if (!r.verified && !r.open && day.date <= today && (inAverage || day.status !== "office" || r.off !== null)) {
           unverified++;
 
           if (inAverage) unverifiedAvg++;
@@ -86,8 +90,8 @@ export function monthlyStats(days, settings, today) {
  * @property {number} pco
  * @property {number} sick
  * @property {number} holiday
- * @property {number} ptoDays   PTO days, full or partial: PTO days, and Office days with PTO hours.
- * @property {number} ptoHours  PTO hours on those days (Sick and PCO hours are not PTO).
+ * @property {Record<OffKind, { days: number, hours: number }>} leave
+ *   Hours off by kind, and the days that had any (a PTO day counts as a PTO day even at 0h).
  * @property {string[]} missing Weekdays with nothing logged (no record, or a blank Office day), oldest first.
  */
 
@@ -111,7 +115,18 @@ export function weekdayBreakdown(days, settings, today, inRange = () => true) {
   ].sort();
 
   /** @type {Breakdown} */
-  const b = { workdays: 0, present: 0, office: 0, wfh: 0, ooo: 0, pco: 0, sick: 0, holiday: 0, ptoDays: 0, ptoHours: 0, missing: [] };
+  const b = {
+    workdays: 0,
+    present: 0,
+    office: 0,
+    wfh: 0,
+    ooo: 0,
+    pco: 0,
+    sick: 0,
+    holiday: 0,
+    leave: { pto: { days: 0, hours: 0 }, sick: { days: 0, hours: 0 }, pco: { days: 0, hours: 0 } },
+    missing: [],
+  };
 
   for (const sunday of weeks) {
     for (let i = 1; i <= 5; i++) {
@@ -133,11 +148,13 @@ export function weekdayBreakdown(days, settings, today, inRange = () => true) {
 
       b.present += present;
 
-      const pto = r.pto ?? 0;
+      for (const kind of OFF_KINDS) {
+        const hours = r.leave[kind] ?? 0;
 
-      if (day.status === "ooo" || (day.status === "office" && pto > 0)) {
-        b.ptoDays++;
-        b.ptoHours += pto;
+        if (hours > 0 || offKindOf(day.status) === kind) {
+          b.leave[kind].days++;
+          b.leave[kind].hours += hours;
+        }
       }
 
       if (day.status !== "office") b[day.status]++;

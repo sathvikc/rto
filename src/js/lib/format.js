@@ -102,8 +102,15 @@ export function formatDateRange(from, to) {
 /** "2026-11-26" -> "Thu" @param {string} key */
 export const weekdayShort = (key) => parseDateKey(key).toLocaleDateString(LOCALE, { weekday: "short" });
 
+/** @type {Readonly<Record<import("../domain/types.js").OffKind, string>>} */
+export const OFF_LABEL = Object.freeze({ pto: "PTO", sick: "Sick", pco: "PCO" });
+
 /**
- * What a day's hours off are called: "Sick" on a Sick day, "PCO" on caregiver leave, else "PTO".
- * @param {import("../domain/types.js").DayStatus} status
+ * Hours off by kind, e.g. "4h PTO · 2h Sick". Zero and blank kinds are left out.
+ * @param {import("../domain/types.js").HoursOff} leave
  */
-export const hoursOffLabel = (status) => (status === "sick" ? "Sick" : status === "pco" ? "PCO" : "PTO");
+export const formatOff = (leave) =>
+  /** @type {const} */ (["pto", "sick", "pco"])
+    .filter((k) => (leave[k] ?? 0) > 0)
+    .map((k) => `${formatHours(leave[k])} ${OFF_LABEL[k]}`)
+    .join(" · ");

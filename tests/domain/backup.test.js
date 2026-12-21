@@ -15,6 +15,23 @@ describe("parseImport", () => {
     assert.deepEqual(parsed.settings.roundOut, DEFAULT_SETTINGS.roundOut);
   });
 
+  test("older Sick and PCO days had their hours in pto: they move to their own kind", () => {
+    const parsed = parseImport({
+      days: [
+        { date: "2026-11-02", status: "sick", recorded: { start: null, end: null, hours: null, pto: 8 }, actual: null },
+        { date: "2026-11-03", status: "pco", recorded: { start: null, end: null, hours: null, pto: 4 }, actual: null },
+        { date: "2026-11-04", status: "sick", recorded: { start: null, end: null, hours: null, pto: 2, sick: 6 }, actual: null },
+      ],
+    });
+
+    /** @param {string} date */
+    const rec = (date) => parsed.days.find((d) => d.date === date)?.recorded;
+
+    assert.deepEqual([rec("2026-11-02")?.pto, rec("2026-11-02")?.sick], [null, 8]);
+    assert.deepEqual([rec("2026-11-03")?.pto, rec("2026-11-03")?.pco], [null, 4]);
+    assert.deepEqual([rec("2026-11-04")?.pto, rec("2026-11-04")?.sick], [2, 6]);
+  });
+
   test("an older backup's holiday list becomes Holiday days; logged days are kept", () => {
     const parsed = parseImport({
       days: [

@@ -8,10 +8,11 @@ import { createCleanupGroup } from "lume-js/addons";
 import { classToggle, show } from "lume-js/handlers";
 import { STATUS_LABEL } from "../../domain/constants.js";
 import { isWeekday, pad2, toDateKey } from "../../domain/dates.js";
-import { isWorkDay, resolveDay } from "../../domain/days.js";
+import { hoursOff, isWorkDay, resolveDay, totalOff } from "../../domain/days.js";
 import { leaveRows } from "../../domain/shift.js";
+import { neededAverage } from "../../domain/stats.js";
 import { toMinutes } from "../../domain/time.js";
-import { formatClock, formatDay, formatHours, formatLongDate, formatTime, hoursOffLabel, plural } from "../../lib/format.js";
+import { formatClock, formatDay, formatHours, formatLongDate, formatTime, formatOff } from "../../lib/format.js";
 import { model } from "../../state/model.js";
 import { clockIn, clockOut, data, flush, setTodayStatus, toast, ui } from "../../state/store.js";
 import { registerActions } from "../actions.js";
@@ -61,7 +62,8 @@ export function mountNow() {
         const overnight = open.date === toDateKey(now) ? 0 : 1440;
         const elapsed = Math.max(0, (minutesOf(now) + now.getSeconds() / 60 + overnight - toMinutes(open.recorded.start)) / 60);
 
-        const pto = open.recorded.pto ? ` + ${formatHours(open.recorded.pto)} ${hoursOffLabel(open.status)}` : "";
+        const off = formatOff(hoursOff(open.recorded));
+        const pto = off ? ` + ${off}` : "";
 
         view.detailLine = `Started ${formatTime(open.recorded.start)} · ${formatHours(elapsed, 1)} so far${pto} ✎`;
       }
@@ -100,12 +102,12 @@ export function mountNow() {
         view.detailLine = `${todayHoliday.note ?? "Enjoy the day off"}${todayHoliday.observedFrom ? ` (observed for ${formatDay(todayHoliday.observedFrom, { year: false })})` : ""}`;
       } else if (todayDay && !isWorkDay(todayDay)) {
         view.statusLine = `Today: ${STATUS_LABEL[todayDay.status]}`;
-        view.detailLine = "Not an office day";
+        view.detailLine = formatOff(resolveDay(todayDay, settings).leave) || "Not an office day";
       } else if (todayDay?.recorded?.start && todayDay.recorded.end) {
         const r = resolveDay(todayDay, settings);
 
         view.statusLine = todayDay.status === "office" ? "Done for today" : `Done for today · ${STATUS_LABEL[todayDay.status]}`;
-        const pto = r.pto ? ` + ${formatHours(r.pto)} ${hoursOffLabel(todayDay.status)} = ${formatHours(r.total)}` : "";
+        const pto = r.off ? ` + ${formatOff(r.leave)} = ${formatHours(r.total)}` : "";
 
         view.detailLine = `${formatTime(todayDay.recorded.start)} → ${formatTime(todayDay.recorded.end)} · ${formatHours(r.work)}${pto}${r.verified ? "" : " *"} ✎`;
         view.detailStatic = false;
@@ -120,7 +122,7 @@ export function mountNow() {
   group.add(
     effect(() => {
       const now = new Date(ui.nowMs);
-      const { openDay, staleShift, needed } = model;
+      const { openDay, staleShift } = model;
       const { settings } = data;
       const start = openDay?.recorded?.start;
 
@@ -133,16 +135,16 @@ export function mountNow() {
       const overnight = openDay.date === toDateKey(now) ? 0 : 1440;
       const stat = model.currentStat;
 
-      // Other office days left this month, after today (left includes today).
-      const restDays = Math.max(0, model.left - 1);
-      const restHours = needed !== null && needed > 0 ? needed : settings.target;
+      // Through today: today is the last day counted, so the goal is what
+      // today needs to bring the month average so far to the target.
+      // Month-end planning lives in History.
+      const needed = neededAverage(stat, 1, settings.target);
 
       const { rows, next } = leaveRows(start, minutesOf(now) + overnight, settings, {
         stat,
         paceHours: needed,
         targetHours: settings.target,
-        restDays,
-        pto: openDay.recorded?.pto ?? 0,
+        pto: totalOff(hoursOff(openDay.recorded)) ?? 0,
       });
 
       if (!rows.length) {
@@ -157,12 +159,12 @@ export function mountNow() {
       const label = (row) =>
         row.kinds
           .map((k) =>
-            k === "now" ? "Now" : k === "pace" ? `On pace (${formatHours(needed, 1)})` : `Full ${formatHours(settings.target)} day`,
+            k === "now" ? "Now" : k === "pace" ? `${formatHours(settings.target)} avg` : `Full ${formatHours(settings.target)} day`,
           )
           .join(" · ");
 
-      // Compare each projected month end with the target: on pace lands on
-      // it (=), a shorter day below (▼), a longer one above (▲).
+      // Compare each projected average with the target: the goal row lands
+      // on it (=), a shorter day below (▼), a longer one above (▲).
       const EPSILON = 0.005;
 
       /** @param {number} avg */
@@ -180,7 +182,7 @@ export function mountNow() {
             <tr>
               <th scope="col">Leave</th>
               <th scope="col">Today</th>
-              <th scope="col">Month end</th>
+              <th scope="col">Average</th>
             </tr>
           </thead>
           <tbody>
@@ -201,10 +203,7 @@ export function mountNow() {
             })}
           </tbody>
         </table>
-        <p class="leave-plan__tip">
-          Month end vs your ${formatHours(settings.target)}
-          target${restDays > 0 ? `, assuming your other ${plural(restDays, "office day")} at ${formatHours(restHours, 1)}` : ""}.
-        </p>
+        <p class="leave-plan__tip">Your month average if today is the last day counted, vs your ${formatHours(settings.target)} target.</p>
         ${next && html`<p class="leave-plan__tip">Leave after ${formatTime(next.at)} and the timesheet rounds up to ${formatTime(next.out)} (${formatHours(next.hours)}).</p>`}`.value;
     }),
   );

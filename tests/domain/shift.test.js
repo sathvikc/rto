@@ -120,6 +120,19 @@ describe("leaveRows", () => {
     );
   });
 
+  test("a goal past midnight sorts after now", () => {
+    const { rows } = leaveRows("14:30", toMinutes("19:25"), settings, { stat, paceHours: 10, targetHours: 8 });
+
+    assert.deepEqual(
+      rows.map((r) => [r.kinds.join("+"), r.at]),
+      [
+        ["now", "19:25"],
+        ["target", "22:20"],
+        ["pace", "00:20"],
+      ],
+    );
+  });
+
   test("goals already met are dropped; same-minute goals merge", () => {
     const late = leaveRows("08:00", toMinutes("17:00"), settings, { stat, paceHours: 7.6, targetHours: 8 });
 

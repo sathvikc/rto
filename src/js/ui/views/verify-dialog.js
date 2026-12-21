@@ -5,7 +5,7 @@ import { STATUS_LABEL } from "../../domain/constants.js";
 import { isWorkDay, predictEntry, resolveDay } from "../../domain/days.js";
 import { quarterChoices } from "../../domain/rounding.js";
 import { isTime, spanHours } from "../../domain/time.js";
-import { formatDay, formatHours, formatTime, plural } from "../../lib/format.js";
+import { formatDay, formatHours, formatOff, formatTime, plural } from "../../lib/format.js";
 import { model } from "../../state/model.js";
 import { data, verifyAsPredicted, verifyWithTimes } from "../../state/store.js";
 import { registerActions } from "../actions.js";
@@ -32,7 +32,7 @@ const punched = (day) => !!day.recorded && isTime(day.recorded.start) && isTime(
 function summary(day, settings) {
   const r = resolveDay(day, settings);
 
-  if (!isWorkDay(day)) return html`${STATUS_LABEL[day.status]}${r.pto !== null && ` · ${formatHours(r.pto)}`}`;
+  if (!isWorkDay(day)) return html`${STATUS_LABEL[day.status]}${!!r.off && ` · ${formatOff(r.leave)}`}`;
 
   return html`${r.total === null ? "No hours" : formatHours(r.total, 1)}`;
 }

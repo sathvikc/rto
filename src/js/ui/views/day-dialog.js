@@ -1,32 +1,43 @@
-/** Manual entry / edit sheet, and the delete confirmation. */
+/**
+ * Day sheet: a day is built from parts (time worked, PTO / Sick / PCO
+ * hours, or one whole-day WFH or Holiday). Pick a type to add that part or
+ * change it; the day's parts are listed above, each removable. And the
+ * delete confirmation.
+ */
 import { bindDom, effect, state } from "lume-js";
 import { createCleanupGroup } from "lume-js/addons";
 import { boolAttr, show } from "lume-js/handlers";
 import { STATUSES, STATUS_LABEL } from "../../domain/constants.js";
 import { addDays, isDateKey, isWeekday } from "../../domain/dates.js";
-import { isOpen, predictEntry, takesTimes } from "../../domain/days.js";
+import { EMPTY_ENTRY, OFF_KINDS, isOpen, offKindOf, predictEntry, resolveDay } from "../../domain/days.js";
+import { dayParts, isWholeDay, withPart, withoutPart } from "../../domain/parts.js";
 import { round2, spanHours } from "../../domain/time.js";
-import { formatDay, formatHours, formatTime, hoursOffLabel } from "../../lib/format.js";
+import { formatDay, formatHours, formatTime } from "../../lib/format.js";
 import { model } from "../../state/model.js";
 import { data, deleteDay, findDay, predictedTimesheet, saveDay, toast, ui } from "../../state/store.js";
 import { registerActions } from "../actions.js";
 import { closeDialogs, openDialog } from "../dialogs.js";
+import { actionButton } from "../components/button.js";
 import { segmentButtons } from "../components/segmented.js";
-import { byId, render } from "../dom.js";
+import { byId, html, render } from "../dom.js";
 
-/** @import { DayStatus, Entry } from "../../domain/types.js" */
+/** @import { Day, DayStatus, Entry, OffKind } from "../../domain/types.js" */
+/** @import { DayPart } from "../../domain/parts.js" */
 
 /** @type {Readonly<Record<DayStatus, string>>} */
 const STATUS_HINT = {
-  office: "Counts toward presence and your average (work + PTO).",
-  wfh: "Presence 0. Not counted in your average.",
-  ooo: "Day off: presence 1. A full day is left out of your average. Worked part of the day? Add your clock times too.",
-  pco: "Paid caregiver leave: like PTO. Presence 1. Worked part of the day? Add your clock times too.",
-  sick: "Sick: presence 1 only with hours (no hours = absent, like the timesheet). Worked part of the day? Add your clock times too.",
-  holiday: "Company holiday: counts as present, left out of your average. Put its name in the note.",
+  office: "Your clock times. Counts toward presence and your average (work + hours off).",
+  wfh: "The whole day from home: presence 0, not in your average. Replaces the day's other parts.",
+  ooo: "Vacation or out of office: counts as present. Add it next to your work time for a partial day.",
+  pco: "Paid caregiver leave: counts as present. Add it next to your work time for a partial day.",
+  sick: "Counts as present. 0 hours = absent, like the timesheet. Add it next to your work time for a partial day.",
+  holiday: "Company holiday: counts as present, left out of your average. Replaces the day's other parts.",
 };
 
 const STATUS_OPTIONS = STATUSES.map((s) => /** @type {const} */ ([s, STATUS_LABEL[s]]));
+
+/** Form keys holding each kind's hours off. */
+const OFF_FIELD = /** @type {const} */ ({ pto: "rPto", sick: "rSick", pco: "rPco" });
 
 /** Thrown for a message to show under the form. */
 class FormError extends Error {}
@@ -48,97 +59,196 @@ function hoursField(value, label) {
   return n;
 }
 
-/** @param {number | null} n */
-const numText = (n) => (n === null ? "" : String(n));
+/**
+ * A typed number, or null when blank or not a number (for live previews).
+ * @param {string} value
+ */
+const num = (value) => (value.trim() && Number.isFinite(Number(value)) ? Number(value) : null);
+
+/** @param {number | null | undefined} n */
+const numText = (n) => (n === null || n === undefined ? "" : String(n));
+
+/**
+ * One part as a line: "Office 9:00 AM → 1:00 PM", "Sick · rest of the day (4h)".
+ * @param {DayPart} part
+ * @param {Day} day
+ */
+function partText(part, day) {
+  const label = STATUS_LABEL[part.status];
+
+  if (part.status === "office") {
+    return part.start
+      ? `${label} ${formatTime(part.start)} → ${part.end ? formatTime(part.end) : "…"}`
+      : `${label} ${formatHours(part.hours)}`;
+  }
+
+  if (part.status === "holiday") return day.note ? `${label} · ${day.note}` : label;
+  if (part.status === "wfh") return label;
+
+  if (part.rest) {
+    const kind = /** @type {OffKind} */ (offKindOf(part.status));
+    const hours = resolveDay(day, data.settings).leave[kind];
+
+    return `${label} · rest of the day${hours === null ? "" : ` (${formatHours(hours)})`}`;
+  }
+
+  return `${label} ${formatHours(part.hours)}`;
+}
 
 export function mountDayDialog() {
   const group = createCleanupGroup();
   const dialog = byId("day-dialog", HTMLDialogElement);
   const formEl = byId("day-form", HTMLFormElement);
   const statusEl = byId("f-status");
+  const partsEl = byId("f-parts");
+  const dateChips = byId("f-date-chips");
   const deleteDialog = byId("delete-dialog", HTMLDialogElement);
   const deleteText = byId("delete-text");
+
+  /** @type {Record<OffKind, HTMLInputElement>} */
+  const offInputs = {
+    pto: byId("f-rpto", HTMLInputElement),
+    sick: byId("f-rsick", HTMLInputElement),
+    pco: byId("f-rpco", HTMLInputElement),
+  };
 
   const form = state({
     title: "",
     saveLabel: "Save",
-    editOf: /** @type {string | null} */ (null),
     date: "",
+
+    /** The part being added or changed. */
     status: /** @type {DayStatus} */ ("office"),
     rStart: "",
     rEnd: "",
     rHours: "",
     rPto: "",
+    rSick: "",
+    rPco: "",
     verified: false,
     aStart: "",
     aEnd: "",
     aHours: "",
-    aPto: "",
     note: "",
     error: "",
     // Derived, for data-show / data-disabled bindings:
+    hasParts: false,
+    isOffice: true,
+    isPto: false,
+    isSick: false,
+    isPco: false,
+    isHoliday: false,
+    showMore: true,
+    showNote: true,
     statusHint: "",
-    showTimes: true,
-    showPto: true,
+    offNote: "",
     hoursLocked: false,
     canFill: false,
     preview: "",
     usualLabel: "",
-    ptoLabelHint: "",
     canVerify: true,
     moreLabel: "",
     moreOpen: false,
   });
 
-  const dateChips = byId("f-date-chips");
-
   group.add(
     effect(() => {
-      const { status, rStart, rEnd, rHours, rPto } = form;
+      const { status, date, rStart, rEnd, rHours } = form;
       const { settings } = data;
+      const day = isDateKey(date) ? (data.days.find((d) => d.date === date) ?? null) : null;
+      const parts = dayParts(day);
+      const has = parts.some((p) => p.status === status);
 
       render(statusEl, segmentButtons(STATUS_OPTIONS, status, "day-status"));
-
-      const today = ui.today;
-      const yesterday = addDays(today, -1);
 
       render(
         dateChips,
         segmentButtons(
           [
-            [today, "Today"],
-            [yesterday, "Yesterday"],
+            [ui.today, "Today"],
+            [addDays(ui.today, -1), "Yesterday"],
           ],
-          form.date,
+          date,
           "day-date",
         ),
       );
 
+      render(
+        partsEl,
+        html`${
+          day &&
+          html`<p class="eyebrow">This day</p>
+            <ul class="parts">
+              ${parts.map(
+                (p) =>
+                  html`<li class="cluster cluster--between parts__item${p.status === status ? " parts__item--active" : ""}">
+                    ${actionButton(partText(p, day), "day-status", { className: "link-btn parts__text", value: p.status, pressed: p.status === status })}
+                    ${actionButton("×", "remove-part", { className: "icon-btn icon-btn--small", value: p.status, label: `Remove ${STATUS_LABEL[p.status]}` })}
+                  </li>`,
+              )}
+            </ul>`
+        }`,
+      );
+
       const office = status === "office";
-      const timed = takesTimes(status);
-      const usual = model.usual;
+      const kind = offKindOf(status);
 
-      form.usualLabel = office && usual && !rStart && !rEnd ? `Usual: ${formatTime(usual.start)} – ${formatTime(usual.end)}` : "";
+      Object.assign(form, {
+        title: day ? formatDay(date, { year: false }) : "Add a day",
+        saveLabel: has ? "Save" : day ? "Add to day" : "Save day",
+        hasParts: parts.length > 0,
+        isOffice: office,
+        isPto: status === "ooo",
+        isSick: status === "sick",
+        isPco: status === "pco",
+        isHoliday: status === "holiday",
+        showMore: status !== "holiday",
+        showNote: status !== "holiday",
+        statusHint: STATUS_HINT[status],
+      });
 
-      form.statusHint = STATUS_HINT[status];
-      form.showTimes = timed;
-      form.showPto = status !== "wfh" && status !== "holiday";
-      form.ptoLabelHint = office ? "(PTO, optional, for a partial day off)" : `(${hoursOffLabel(status)})`;
+      // Blank hours off are the rest of a full day: show that figure.
+      if (kind) {
+        const running = Boolean(rStart && !rEnd);
+
+        const worked =
+          rStart && rEnd ? (predictEntry({ ...EMPTY_ENTRY, start: rStart, end: rEnd }, settings)?.hours ?? 0) : (num(rHours) ?? 0);
+
+        const others = OFF_KINDS.reduce((sum, k) => sum + (k === kind ? 0 : (num(form[OFF_FIELD[k]]) ?? 0)), 0);
+        const rest = round2(Math.max(0, settings.target - worked - others));
+
+        offInputs[kind].placeholder = running ? "rest" : String(rest);
+
+        form.offNote = running
+          ? "Leave blank for the rest of the day, filled in when you clock out."
+          : `Leave blank for the rest of the day: ${formatHours(rest)}.`;
+      } else {
+        form.offNote = "";
+      }
 
       // A timesheet can only confirm a day that has happened.
-      form.canVerify = form.date <= ui.today;
-      form.moreLabel = form.canVerify ? "More: timesheet, hours without times, note" : "More: hours without times, note";
-      form.hoursLocked = Boolean(rStart && rEnd);
-      form.canFill = timed ? Boolean((rStart && rEnd) || rHours.trim() || rPto.trim()) : Boolean(rPto.trim());
+      form.canVerify = office && date <= ui.today;
 
-      if (timed && rStart && rEnd) {
-        const p = predictEntry({ start: rStart, end: rEnd, hours: null, pto: null }, settings);
+      form.moreLabel = office
+        ? form.canVerify
+          ? "More: timesheet, hours without times, note"
+          : "More: hours without times, note"
+        : "More: note";
+
+      form.hoursLocked = Boolean(rStart && rEnd);
+      form.canFill = Boolean((rStart && rEnd) || rHours.trim());
+
+      form.usualLabel =
+        office && model.usual && !rStart && !rEnd ? `Usual: ${formatTime(model.usual.start)} – ${formatTime(model.usual.end)}` : "";
+
+      if (office && rStart && rEnd) {
+        const p = predictEntry({ ...EMPTY_ENTRY, start: rStart, end: rEnd }, settings);
 
         form.preview =
           p?.hours == null
             ? "Clock out must differ from clock in."
             : `Predicted timesheet: ${formatTime(p.start)} → ${formatTime(p.end)} · ${formatHours(p.hours)}`;
-      } else if (timed && rStart) {
+      } else if (office && rStart) {
         form.preview = "No clock-out yet: the day stays in progress.";
       } else {
         form.preview = "";
@@ -147,45 +257,47 @@ export function mountDayDialog() {
   );
 
   /**
-   * @param {string | null} date  null = new entry
-   * @param {string} [newDate]    Date for a new entry (default: today, or yesterday once today is logged).
+   * Load a date into the form: its parts' values, and the part to show.
+   * @param {string} date
+   * @param {DayStatus} [status]  Part to select (default: the day's first part, or Office).
    */
-  function open(date, newDate) {
-    const day = date ? findDay(date) : null;
-    const r = day?.recorded;
+  function load(date, status) {
+    const day = findDay(date);
+    const parts = dayParts(day);
+    const work = parts.find((p) => p.status === "office");
+    const off = Object.fromEntries(parts.filter((p) => offKindOf(p.status)).map((p) => [offKindOf(p.status), p.hours]));
     const a = day?.actual;
-    const hasExtras = Boolean(a || day?.note || (r && r.hours != null && !r.start));
-
-    const defaultDate = firstUnlogged();
-
-    form.moreOpen = false;
 
     Object.assign(form, {
-      title: day ? `Edit ${formatDay(day.date, { year: false })}` : "Add a day",
-      saveLabel: day ? "Save changes" : "Save day",
-      moreOpen: hasExtras,
-      editOf: day?.date ?? null,
-      date: day?.date ?? newDate ?? defaultDate,
-      status: day?.status ?? "office",
-      rStart: r?.start ?? "",
-      rEnd: r?.end ?? "",
-      rHours: numText(r?.hours ?? null),
-      rPto: numText(r?.pto ?? null),
+      date,
+      status: status ?? parts[0]?.status ?? "office",
+      rStart: work?.start ?? "",
+      rEnd: work?.end ?? "",
+      rHours: numText(work?.hours),
+      rPto: numText(off.pto),
+      rSick: numText(off.sick),
+      rPco: numText(off.pco),
       verified: Boolean(a),
       aStart: a?.start ?? "",
       aEnd: a?.end ?? "",
-      aHours: numText(a?.hours ?? null),
-      aPto: numText(a?.pto ?? null),
+      aHours: numText(a?.hours),
       note: day?.note ?? "",
       error: "",
+      moreOpen: Boolean(a || (day?.note && day.status !== "holiday") || (work && work.hours !== null)),
     });
+  }
 
+  /**
+   * @param {string | null} date  null = a new day, on today or the latest unlogged weekday.
+   */
+  function open(date) {
+    load(date ?? firstUnlogged());
     openDialog(dialog);
   }
 
   /**
-   * A new entry defaults to today, or else the latest weekday with nothing
-   * logged, so it never lands on (and offers to replace) an existing day.
+   * A new day defaults to today, or else the latest weekday with nothing
+   * logged, so it never lands on a day that's already filled in.
    */
   function firstUnlogged() {
     if (!findDay(ui.today)) return ui.today;
@@ -199,99 +311,97 @@ export function mountDayDialog() {
     return addDays(ui.today, -1);
   }
 
-  function fillPredicted() {
-    const p = predictedTimesheet({
-      start: form.rStart || null,
-      end: form.rEnd || null,
-      hours: hoursField(form.rHours, "Hours"),
-      pto: hoursField(form.rPto, "Hours off"),
-    });
+  /**
+   * The timesheet's numbers for the work part.
+   * @returns {Entry | null}
+   */
+  function readTimesheet() {
+    const f = form;
 
-    Object.assign(form, { aStart: p.start ?? "", aEnd: p.end ?? "", aHours: numText(p.hours), aPto: numText(p.pto) });
+    if (!f.verified || f.date > ui.today) return null;
+    if (f.aEnd && !f.aStart) throw new FormError("Timesheet: add the in time, or clear the out time.");
+
+    const span = spanHours(f.aStart || null, f.aEnd || null);
+    const hours = hoursField(f.aHours, "Timesheet hours") ?? (span === null ? null : round2(span));
+
+    if (hours === null) throw new FormError("Timesheet: enter in and out times or hours, or turn off Verified.");
+
+    return { ...EMPTY_ENTRY, start: f.aStart || null, end: f.aEnd || null, hours };
   }
 
-  /** @returns {{ recorded: Entry | null, actual: Entry | null }} */
-  function readEntries() {
+  /** @returns {DayPart} */
+  function readPart() {
     const f = form;
-    const office = f.status === "office";
-    const timed = takesTimes(f.status);
-    const rHours = hoursField(f.rHours, "Hours");
-    const rPto = hoursField(f.rPto, "Hours off");
-    const aHours = hoursField(f.aHours, "Timesheet hours");
-    const aPto = hoursField(f.aPto, "Timesheet PTO hours");
 
-    /** @type {Entry | null} */
-    let recorded = null;
-
-    if (timed) {
+    if (f.status === "office") {
       if (f.rEnd && !f.rStart) throw new FormError("Add a clock-in time, or clear clock-out.");
       if (f.rStart && f.rStart === f.rEnd) throw new FormError("Clock out must differ from clock in.");
 
-      const hasTimes = Boolean(f.rStart || f.rEnd);
+      const hours = hoursField(f.rHours, "Hours");
 
-      if (hasTimes || rHours !== null || rPto !== null) {
-        recorded = { start: f.rStart || null, end: f.rEnd || null, hours: hasTimes ? null : rHours, pto: rPto };
-      }
-    } else if (rPto !== null) {
-      recorded = { start: null, end: null, hours: null, pto: rPto };
+      if (!f.rStart && hours === null) throw new FormError("Enter a clock-in time, or hours in More.");
+
+      return { status: "office", start: f.rStart || null, end: f.rEnd || null, hours: f.rStart ? null : hours };
     }
 
-    /** @type {Entry | null} */
-    let actual = null;
+    const kind = offKindOf(f.status);
 
-    if (f.verified && f.date <= ui.today) {
-      if (timed) {
-        if (f.aEnd && !f.aStart) throw new FormError("Timesheet: add the in time, or clear the out time.");
+    if (kind) return { status: f.status, hours: hoursField(f[OFF_FIELD[kind]], `${STATUS_LABEL[f.status]} hours`) };
 
-        const span = spanHours(f.aStart || null, f.aEnd || null);
+    return { status: f.status };
+  }
 
-        actual = { start: f.aStart || null, end: f.aEnd || null, hours: aHours ?? (span === null ? null : round2(span)), pto: aPto };
+  /**
+   * Ask before a whole-day type replaces other parts, or a part replaces one.
+   * @param {Day | null} before
+   */
+  function confirmReplace(before) {
+    if (!before) return true;
 
-        if (office && actual.hours === null && actual.pto === null)
-          throw new FormError("Timesheet: enter in and out times, hours or PTO, or turn off Verified.");
-      } else {
-        actual = { start: null, end: null, hours: null, pto: f.status === "wfh" ? null : aPto };
-      }
-    }
+    const status = form.status;
+    const others = dayParts(before).filter((p) => p.status !== status);
 
-    return { recorded, actual };
+    if (!others.length || (!isWholeDay(status) && !isWholeDay(before.status))) return true;
+
+    const what = others.map((p) => partText(p, before)).join(", ");
+    const clock = isOpen(before) ? " and stops the clock" : "";
+
+    return window.confirm(`${STATUS_LABEL[status]} replaces ${what}${clock}. Continue?`);
   }
 
   function save() {
     try {
-      if (!isDateKey(form.date)) throw new FormError("Pick a date.");
+      const date = form.date;
 
-      const { recorded, actual } = readEntries();
+      if (!isDateKey(date)) throw new FormError("Pick a date.");
 
-      if (recorded?.start && !recorded.end) {
-        const other = data.days.find((d) => isOpen(d) && d.date !== form.date && d.date !== form.editOf);
+      const part = readPart();
+
+      if (part.start && !part.end) {
+        const other = data.days.find((d) => isOpen(d) && d.date !== date);
 
         if (other) throw new FormError(`You are still clocked in on ${formatDay(other.date, { year: false })}. Clock out there first.`);
       }
 
-      // The date picker switches days, so a new entry only meets an existing
-      // day if it was added elsewhere meanwhile.
-      if (form.editOf === null && findDay(form.date) && !window.confirm(`${formatDay(form.date)} already has an entry. Replace it?`))
-        return;
+      const before = findDay(date);
 
-      // Keep a holiday's real date when it's edited.
-      const before = form.editOf ? findDay(form.editOf) : null;
+      if (!confirmReplace(before)) return;
 
-      // WFH and Holiday keep no punch times: don't drop a clock-in (or stop a running clock) unasked.
-      const punch = takesTimes(form.status) ? null : before?.recorded?.start;
+      const result = withPart(before, date, part);
 
-      if (
-        punch &&
-        !window.confirm(
-          `${STATUS_LABEL[form.status]} removes the clock-in at ${formatTime(punch)}${before && isOpen(before) ? " and stops the clock" : ""}. For a partial day off, choose PTO or Sick and keep the times. Continue?`,
-        )
-      )
-        return;
+      if ("error" in result) throw new FormError(result.error);
 
-      const observedFrom = form.status === "holiday" ? before?.observedFrom : undefined;
+      /** @type {Day} */
+      const day = { ...result.day, note: form.note };
 
-      saveDay({ date: form.date, status: form.status, recorded, actual, note: form.note, observedFrom });
-      toast(form.editOf ? "Day updated" : "Day saved");
+      // The timesheet section belongs to the work part.
+      if (part.status === "office") day.actual = readTimesheet();
+
+      // Keep a holiday's real date.
+      if (day.status === "holiday" && before?.observedFrom) day.observedFrom = before.observedFrom;
+
+      saveDay(day);
+      toast(`${STATUS_LABEL[part.status]} saved for ${formatDay(date, { year: false })}`);
       closeDialogs();
     } catch (error) {
       if (!(error instanceof FormError)) throw error;
@@ -300,31 +410,29 @@ export function mountDayDialog() {
     }
   }
 
+  /** @param {DayStatus} status */
+  function removePart(status) {
+    const before = findDay(form.date);
+
+    if (!before) return;
+
+    const next = withoutPart(before, status);
+
+    if (next) saveDay(next);
+    else deleteDay(before.date);
+
+    toast(`${STATUS_LABEL[status]} removed`);
+    load(form.date, form.status);
+  }
+
   /** @param {SubmitEvent} event */
   const onSubmit = (event) => {
     event.preventDefault();
     save();
   };
 
-  /**
-   * The date picker chooses which day you're entering. A date that already
-   * has a day opens it for editing; while editing, an empty date starts a new
-   * entry. A day is never moved or replaced by picking a date, so editing
-   * today's running shift and switching to another date leaves it alone.
-   * @param {string} date
-   */
-  function pickDate(date) {
-    // The input's binding may already have written the new date into the form.
-    if (!isDateKey(date) || date === form.editOf) {
-      form.date = date;
-
-      return;
-    }
-
-    if (findDay(date)) open(date);
-    else if (form.editOf !== null) open(null, date);
-    else form.date = date;
-  }
+  /** @param {string} date */
+  const pickDate = (date) => (isDateKey(date) ? load(date) : (form.date = date));
 
   // Some iOS pickers fire only "change"; mirror bound inputs on change too.
 
@@ -360,30 +468,31 @@ export function mountDayDialog() {
       closeDialogs();
       open(el.dataset.date ?? null);
     },
-    // A day with nothing logged: edit its blank record, or start a new one on that date.
+    // A day with nothing logged: open that date.
     "fill-day": (el) => {
-      const date = el.dataset.date ?? ui.today;
-
       closeDialogs();
-
-      if (findDay(date)) open(date);
-      else open(null, date);
+      open(el.dataset.date ?? ui.today);
     },
     "day-date": (el) => pickDate(el.dataset.value ?? ui.today),
-    "set-pto": (el) => {
-      form.rPto = el.dataset.value ?? "";
-    },
     "use-usual": () => {
       const usual = model.usual;
 
       if (usual) Object.assign(form, { rStart: usual.start, rEnd: usual.end });
     },
     "day-status": (el) => {
-      form.status = /** @type {DayStatus} */ (el.dataset.value);
+      Object.assign(form, { status: /** @type {DayStatus} */ (el.dataset.value), error: "" });
     },
+    "remove-part": (el) => removePart(/** @type {DayStatus} */ (el.dataset.value)),
     "fill-predicted": () => {
       try {
-        fillPredicted();
+        const p = predictedTimesheet({
+          ...EMPTY_ENTRY,
+          start: form.rStart || null,
+          end: form.rEnd || null,
+          hours: hoursField(form.rHours, "Hours"),
+        });
+
+        Object.assign(form, { aStart: p.start ?? "", aEnd: p.end ?? "", aHours: numText(p.hours) });
       } catch (error) {
         if (error instanceof FormError) form.error = error.message;
         else throw error;

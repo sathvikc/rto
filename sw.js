@@ -13,7 +13,7 @@
  * and verified by `npm run check:shell`. Never edit it by hand: the browser
  * installs a new worker only when this file's bytes change.
  */
-const CACHE_NAME = "rto-f000a978e876";
+const CACHE_NAME = "rto-b05b3de38f5c";
 
 const APP_SHELL = [
   "./",
@@ -36,6 +36,7 @@ const APP_SHELL = [
   "src/js/domain/dates.js",
   "src/js/domain/holidays.js",
   "src/js/domain/days.js",
+  "src/js/domain/parts.js",
   "src/js/domain/rounding.js",
   "src/js/domain/shift.js",
   "src/js/domain/stats.js",
