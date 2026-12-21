@@ -192,13 +192,16 @@
           </ui-help>
 
           <ui-help summary="Day types and PTO">
+            <p><b>Office</b> counts toward presence and your average (work + PTO). A few PTO hours on an office day are fine here too.</p>
             <p>
-              <b>Office</b> counts toward presence and your average (work + PTO). For a partial day off, keep Office and add the PTO hours.
+              <b>PTO</b> (vacation, out of office) and <b>PCO</b> (paid caregiver leave): a full day off counts as present but isn't part of
+              your average. <b>Sick</b> counts as present only with hours; without them the timesheet has no row for the day, so it's
+              absent. <b>WFH</b>: not present, not in your average.
             </p>
             <p>
-              <b>OOO</b> and <b>PCO</b> (paid caregiver leave): full day out. They count as present but aren't part of your average.
-              <b>Sick</b> counts as present only with PTO hours; without them the timesheet has no row for the day, so it's absent.
-              <b>WFH</b>: not present, not in your average.
+              <b>Partial day</b>: worked some of it and took the rest off? Pick PTO, Sick or PCO and enter your clock times plus the hours
+              off. Already clocked in? Edit today, switch the type and add the hours: the clock keeps running. A partial day counts like an
+              office day (work + hours off).
             </p>
           </ui-help>
 
@@ -209,8 +212,8 @@
             </p>
             <p>
               The timesheet comes out on Wednesday and covers through the previous Friday. Home then shows "days to check". Tap
-              <b>Matches?</b> on a day when the timesheet agrees (tap again to undo), or <b>Edit</b> to enter what it really says. WFH, OOO
-              and Sick days need no check.
+              <b>Matches?</b> on a day when the timesheet agrees (tap again to undo), or <b>Edit</b> to enter what it really says. WFH and
+              full days off need no check.
             </p>
             <p>History → <b>Verified only</b> shows the numbers from confirmed days alone, to compare with the official dashboard.</p>
           </ui-help>
@@ -236,7 +239,7 @@
             <p>
               Presence = present days ÷ weekdays in the weeks you logged (holidays count as present, like the timesheet). A weekday you
               leave blank in a logged week is absent; a week with nothing logged is skipped. "Office days left" skips weekends, holidays and
-              days already marked WFH, OOO or Sick.
+              days already marked WFH, PTO or Sick.
             </p>
           </ui-help>
 
@@ -308,7 +311,7 @@
           <p class="field__hint tabular" data-bind="preview"></p>
         </div>
 
-        <ui-field label="PTO hours" note-bind="ptoLabelHint" show="showPto">
+        <ui-field label="Hours off" note-bind="ptoLabelHint" show="showPto">
           <div class="cluster pto-row">
             <input
               id="f-rpto"

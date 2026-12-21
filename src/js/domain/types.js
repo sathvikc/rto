@@ -1,7 +1,7 @@
 /**
  * Shared JSDoc types. This module exports nothing at runtime.
  *
- * @typedef {"office" | "wfh" | "ooo" | "pco" | "sick" | "holiday"} DayStatus  "pco" = paid caregiver leave; "holiday" = company holiday, its name is the note.
+ * @typedef {"office" | "wfh" | "ooo" | "pco" | "sick" | "holiday"} DayStatus  "ooo" = PTO (shown as "PTO"); "pco" = paid caregiver leave; "holiday" = company holiday, its name is the note.
  *
  * @typedef {object} Entry
  *   One set of numbers for a day. Times are 24-hour "HH:MM".

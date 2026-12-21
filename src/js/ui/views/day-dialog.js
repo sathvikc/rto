@@ -3,10 +3,10 @@ import { bindDom, effect, state } from "lume-js";
 import { createCleanupGroup } from "lume-js/addons";
 import { boolAttr, show } from "lume-js/handlers";
 import { STATUSES, STATUS_LABEL } from "../../domain/constants.js";
-import { addDays, isDateKey } from "../../domain/dates.js";
-import { isOpen, predictEntry } from "../../domain/days.js";
+import { addDays, isDateKey, isWeekday } from "../../domain/dates.js";
+import { isOpen, predictEntry, takesTimes } from "../../domain/days.js";
 import { round2, spanHours } from "../../domain/time.js";
-import { formatDay, formatHours, formatTime } from "../../lib/format.js";
+import { formatDay, formatHours, formatTime, hoursOffLabel } from "../../lib/format.js";
 import { model } from "../../state/model.js";
 import { data, deleteDay, findDay, predictedTimesheet, saveDay, toast, ui } from "../../state/store.js";
 import { registerActions } from "../actions.js";
@@ -20,9 +20,9 @@ import { byId, render } from "../dom.js";
 const STATUS_HINT = {
   office: "Counts toward presence and your average (work + PTO).",
   wfh: "Presence 0. Not counted in your average.",
-  ooo: "Full day out: presence 1, not counted in your average. Working part of the day? Choose Office and add PTO instead.",
-  pco: "Paid caregiver leave: like OOO. Presence 1, not counted in your average. Partial day? Choose Office and add PTO.",
-  sick: "Sick day: presence 1 only with PTO hours (no hours = absent, like the timesheet). Not counted in your average.",
+  ooo: "Day off: presence 1. A full day is left out of your average. Worked part of the day? Add your clock times too.",
+  pco: "Paid caregiver leave: like PTO. Presence 1. Worked part of the day? Add your clock times too.",
+  sick: "Sick: presence 1 only with hours (no hours = absent, like the timesheet). Worked part of the day? Add your clock times too.",
   holiday: "Company holiday: counts as present, left out of your average. Put its name in the note.",
 };
 
@@ -115,29 +115,30 @@ export function mountDayDialog() {
       );
 
       const office = status === "office";
+      const timed = takesTimes(status);
       const usual = model.usual;
 
       form.usualLabel = office && usual && !rStart && !rEnd ? `Usual: ${formatTime(usual.start)} – ${formatTime(usual.end)}` : "";
 
       form.statusHint = STATUS_HINT[status];
-      form.showTimes = office;
+      form.showTimes = timed;
       form.showPto = status !== "wfh" && status !== "holiday";
-      form.ptoLabelHint = office ? "(optional, for a partial day off)" : "";
+      form.ptoLabelHint = office ? "(PTO, optional, for a partial day off)" : `(${hoursOffLabel(status)})`;
 
       // A timesheet can only confirm a day that has happened.
       form.canVerify = form.date <= ui.today;
       form.moreLabel = form.canVerify ? "More: timesheet, hours without times, note" : "More: hours without times, note";
       form.hoursLocked = Boolean(rStart && rEnd);
-      form.canFill = office ? Boolean((rStart && rEnd) || rHours.trim() || rPto.trim()) : Boolean(rPto.trim());
+      form.canFill = timed ? Boolean((rStart && rEnd) || rHours.trim() || rPto.trim()) : Boolean(rPto.trim());
 
-      if (office && rStart && rEnd) {
+      if (timed && rStart && rEnd) {
         const p = predictEntry({ start: rStart, end: rEnd, hours: null, pto: null }, settings);
 
         form.preview =
           p?.hours == null
             ? "Clock out must differ from clock in."
             : `Predicted timesheet: ${formatTime(p.start)} → ${formatTime(p.end)} · ${formatHours(p.hours)}`;
-      } else if (office && rStart) {
+      } else if (timed && rStart) {
         form.preview = "No clock-out yet: the day stays in progress.";
       } else {
         form.preview = "";
@@ -155,8 +156,7 @@ export function mountDayDialog() {
     const a = day?.actual;
     const hasExtras = Boolean(a || day?.note || (r && r.hours != null && !r.start));
 
-    // A new entry defaults to today, or yesterday when today is already logged.
-    const defaultDate = findDay(ui.today) ? addDays(ui.today, -1) : ui.today;
+    const defaultDate = firstUnlogged();
 
     form.moreOpen = false;
 
@@ -183,12 +183,28 @@ export function mountDayDialog() {
     openDialog(dialog);
   }
 
+  /**
+   * A new entry defaults to today, or else the latest weekday with nothing
+   * logged, so it never lands on (and offers to replace) an existing day.
+   */
+  function firstUnlogged() {
+    if (!findDay(ui.today)) return ui.today;
+
+    for (let i = 1; i <= 31; i++) {
+      const date = addDays(ui.today, -i);
+
+      if (isWeekday(date) && !findDay(date)) return date;
+    }
+
+    return addDays(ui.today, -1);
+  }
+
   function fillPredicted() {
     const p = predictedTimesheet({
       start: form.rStart || null,
       end: form.rEnd || null,
       hours: hoursField(form.rHours, "Hours"),
-      pto: hoursField(form.rPto, "PTO hours"),
+      pto: hoursField(form.rPto, "Hours off"),
     });
 
     Object.assign(form, { aStart: p.start ?? "", aEnd: p.end ?? "", aHours: numText(p.hours), aPto: numText(p.pto) });
@@ -198,15 +214,16 @@ export function mountDayDialog() {
   function readEntries() {
     const f = form;
     const office = f.status === "office";
+    const timed = takesTimes(f.status);
     const rHours = hoursField(f.rHours, "Hours");
-    const rPto = hoursField(f.rPto, "PTO hours");
+    const rPto = hoursField(f.rPto, "Hours off");
     const aHours = hoursField(f.aHours, "Timesheet hours");
     const aPto = hoursField(f.aPto, "Timesheet PTO hours");
 
     /** @type {Entry | null} */
     let recorded = null;
 
-    if (office) {
+    if (timed) {
       if (f.rEnd && !f.rStart) throw new FormError("Add a clock-in time, or clear clock-out.");
       if (f.rStart && f.rStart === f.rEnd) throw new FormError("Clock out must differ from clock in.");
 
@@ -223,14 +240,14 @@ export function mountDayDialog() {
     let actual = null;
 
     if (f.verified && f.date <= ui.today) {
-      if (office) {
+      if (timed) {
         if (f.aEnd && !f.aStart) throw new FormError("Timesheet: add the in time, or clear the out time.");
 
         const span = spanHours(f.aStart || null, f.aEnd || null);
 
         actual = { start: f.aStart || null, end: f.aEnd || null, hours: aHours ?? (span === null ? null : round2(span)), pto: aPto };
 
-        if (actual.hours === null && actual.pto === null)
+        if (office && actual.hours === null && actual.pto === null)
           throw new FormError("Timesheet: enter in and out times, hours or PTO, or turn off Verified.");
       } else {
         actual = { start: null, end: null, hours: null, pto: f.status === "wfh" ? null : aPto };
@@ -252,29 +269,28 @@ export function mountDayDialog() {
         if (other) throw new FormError(`You are still clocked in on ${formatDay(other.date, { year: false })}. Clock out there first.`);
       }
 
-      const moving = form.editOf !== null && form.editOf !== form.date;
-      const isNewDate = form.date !== form.editOf;
+      // The date picker switches days, so a new entry only meets an existing
+      // day if it was added elsewhere meanwhile.
+      if (form.editOf === null && findDay(form.date) && !window.confirm(`${formatDay(form.date)} already has an entry. Replace it?`))
+        return;
 
-      if (isNewDate && findDay(form.date) && !window.confirm(`${formatDay(form.date)} already has an entry. Replace it?`)) return;
-
-      // Keep a holiday's real date when it's edited in place.
+      // Keep a holiday's real date when it's edited.
       const before = form.editOf ? findDay(form.editOf) : null;
 
-      // Only Office keeps punch times. A partial day off is Office + PTO, so
-      // don't let another day type drop a clock-in (or stop a running clock) unasked.
-      const punch = form.status !== "office" ? before?.recorded?.start : null;
+      // WFH and Holiday keep no punch times: don't drop a clock-in (or stop a running clock) unasked.
+      const punch = takesTimes(form.status) ? null : before?.recorded?.start;
 
       if (
         punch &&
         !window.confirm(
-          `${STATUS_LABEL[form.status]} removes the clock-in at ${formatTime(punch)}${before && isOpen(before) ? " and stops the clock" : ""}. For a partial day off, keep Office and add PTO hours instead. Continue?`,
+          `${STATUS_LABEL[form.status]} removes the clock-in at ${formatTime(punch)}${before && isOpen(before) ? " and stops the clock" : ""}. For a partial day off, choose PTO or Sick and keep the times. Continue?`,
         )
       )
         return;
 
-      const observedFrom = form.status === "holiday" && !moving ? before?.observedFrom : undefined;
+      const observedFrom = form.status === "holiday" ? before?.observedFrom : undefined;
 
-      saveDay({ date: form.date, status: form.status, recorded, actual, note: form.note, observedFrom }, moving ? form.editOf : null);
+      saveDay({ date: form.date, status: form.status, recorded, actual, note: form.note, observedFrom });
       toast(form.editOf ? "Day updated" : "Day saved");
       closeDialogs();
     } catch (error) {
@@ -290,16 +306,27 @@ export function mountDayDialog() {
     save();
   };
 
-  // Some iOS pickers fire only "change"; mirror bound inputs on change too.
   /**
-   * Picking a date that already has a day opens that day for editing,
-   * instead of silently replacing it. When editing, a new date moves the day.
+   * The date picker chooses which day you're entering. A date that already
+   * has a day opens it for editing; while editing, an empty date starts a new
+   * entry. A day is never moved or replaced by picking a date, so editing
+   * today's running shift and switching to another date leaves it alone.
    * @param {string} date
    */
   function pickDate(date) {
-    if (form.editOf === null && findDay(date)) open(date);
+    // The input's binding may already have written the new date into the form.
+    if (!isDateKey(date) || date === form.editOf) {
+      form.date = date;
+
+      return;
+    }
+
+    if (findDay(date)) open(date);
+    else if (form.editOf !== null) open(null, date);
     else form.date = date;
   }
+
+  // Some iOS pickers fire only "change"; mirror bound inputs on change too.
 
   /** @param {Event} event */
   const onChange = (event) => {

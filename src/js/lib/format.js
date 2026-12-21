@@ -101,3 +101,9 @@ export function formatDateRange(from, to) {
 
 /** "2026-11-26" -> "Thu" @param {string} key */
 export const weekdayShort = (key) => parseDateKey(key).toLocaleDateString(LOCALE, { weekday: "short" });
+
+/**
+ * What a day's hours off are called: "Sick" on a Sick day, "PCO" on caregiver leave, else "PTO".
+ * @param {import("../domain/types.js").DayStatus} status
+ */
+export const hoursOffLabel = (status) => (status === "sick" ? "Sick" : status === "pco" ? "PCO" : "PTO");

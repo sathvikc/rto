@@ -1,4 +1,5 @@
-/** @import { Day, Entry, Resolved, Settings } from "./types.js" */
+/** @import { Day, DayStatus, Entry, Resolved, Settings } from "./types.js" */
+import { LEAVE_STATUSES } from "./constants.js";
 import { roundTime } from "./rounding.js";
 import { isTime, spanHours } from "./time.js";
 
@@ -20,6 +21,28 @@ export function timesheetHours(a) {
   if (a.hours === null || Math.abs(a.hours - span) <= DISPLAY_ROUNDING) return span;
 
   return a.hours;
+}
+
+/**
+ * Day types that take clock times: Office, and leave that can be partial.
+ * @param {DayStatus} status
+ */
+export const takesTimes = (status) => status === "office" || LEAVE_STATUSES.includes(status);
+
+/**
+ * Some of the day was worked: an Office day, or a PTO / Sick / PCO day with
+ * clock times or hours (a partial day off). Such days are checked against
+ * the timesheet like any office day.
+ * @param {Day} day
+ */
+export function isWorkDay(day) {
+  if (day.status === "office") return true;
+  if (!LEAVE_STATUSES.includes(day.status)) return false;
+
+  /** @param {Entry | null} e */
+  const worked = (e) => !!e && (isTime(e.start) || e.hours !== null);
+
+  return worked(day.recorded) || worked(day.actual);
 }
 
 /** @type {Readonly<Entry>} */
@@ -92,10 +115,10 @@ export function resolveDay(day, settings) {
 export const countsInAverage = (day, r) => day.status !== "wfh" && day.status !== "holiday" && r.work !== null;
 
 /**
- * Matches the official dashboard: WFH = 0. OOO, PCO and Holiday = 1. Sick = 1
- * only with PTO hours (a sick day with no hours never reaches the
+ * Matches the official dashboard: WFH = 0. PTO, PCO and Holiday = 1. Sick = 1
+ * only with hours (a sick day with no hours never reaches the
  * timesheet, so it reads as absent). Office = 1 when the day has hours,
- * PTO or an open punch, else 0.
+ * PTO or an open punch, else 0. A partial Sick day (worked + sick hours) = 1.
  * @param {Day} day
  * @param {Resolved} r
  * @returns {0 | 1}
@@ -103,23 +126,22 @@ export const countsInAverage = (day, r) => day.status !== "wfh" && day.status !=
 export function presenceOf(day, r) {
   if (day.status === "wfh") return 0;
   if (day.status === "ooo" || day.status === "pco" || day.status === "holiday") return 1;
-  if (day.status === "sick") return r.pto !== null ? 1 : 0;
 
   return r.work !== null || r.pto !== null || r.open ? 1 : 0;
 }
 
 /**
- * Confirmed against the timesheet. Non-office days need no check:
- * they count as verified automatically.
+ * Confirmed against the timesheet. Days with no work (WFH, full days off,
+ * holidays) need no check: they count as verified automatically.
  * @param {Day} day
  */
-export const isVerified = (day) => day.actual !== null || day.status !== "office";
+export const isVerified = (day) => day.actual !== null || !isWorkDay(day);
 
 /**
- * Only office days can be matched or un-matched against the timesheet.
+ * Only days with work can be matched or un-matched against the timesheet.
  * @param {Day} day
  */
-export const canToggleMatch = (day) => day.status === "office" && !isOpen(day) && (day.recorded !== null || day.actual !== null);
+export const canToggleMatch = (day) => isWorkDay(day) && !isOpen(day) && (day.recorded !== null || day.actual !== null);
 
 /**
  * A logged office day that has not been confirmed against the timesheet.

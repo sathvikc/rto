@@ -3,8 +3,10 @@ import { describe, test } from "node:test";
 import { DEFAULT_SETTINGS } from "../../src/js/domain/constants.js";
 import {
   canToggleMatch,
+  countsInAverage,
   isOpen,
   isVerified,
+  isWorkDay,
   needsVerification,
   presenceOf,
   resolveDay,
@@ -98,6 +100,40 @@ describe("verification", () => {
     assert.deepEqual(unverifyFuture(planned, "2026-11-20").recorded?.pto, 5);
     assert.equal(unverifyFuture(planned, "2026-11-20").actual, null);
     assert.equal(unverifyFuture(planned, "2026-11-24"), planned);
+  });
+});
+
+describe("partial days off", () => {
+  /** A Sick day worked 09:00-13:00 with 4 sick hours. */
+  const partialSick = () => ({
+    ...plain("2026-11-12", "sick"),
+    recorded: { start: "09:00", end: "13:00", hours: null, pto: 4 },
+  });
+
+  test("a leave day with clock times is a work day; a full day off is not", () => {
+    assert.equal(isWorkDay(partialSick()), true);
+    assert.equal(isWorkDay({ ...plain("2026-11-12", "ooo"), recorded: { start: null, end: null, hours: null, pto: 8 } }), false);
+    assert.equal(isWorkDay(plain("2026-11-12", "wfh")), false);
+    assert.equal(isWorkDay(office("2026-11-12", "09:00", "17:00")), true);
+  });
+
+  test("counts like an office day: present, in the average as work + hours off, needs verification", () => {
+    const day = partialSick();
+    const r = resolveDay(day, DEFAULT_SETTINGS);
+
+    assert.equal(r.total, 8);
+    assert.equal(presenceOf(day, r), 1);
+    assert.equal(countsInAverage(day, r), true);
+    assert.equal(isVerified(day), false);
+    assert.equal(needsVerification(day), true);
+    assert.equal(canToggleMatch(day), true);
+  });
+
+  test("a running clock on a Sick day stays open", () => {
+    const day = { ...partialSick(), recorded: { start: "09:00", end: null, hours: null, pto: 4 } };
+
+    assert.equal(isOpen(day), true);
+    assert.equal(resolveDay(day, DEFAULT_SETTINGS).open, true);
   });
 });
 

@@ -161,16 +161,18 @@ describe("weekdayBreakdown", () => {
       plain("2026-11-10", "sick"),
       plain("2026-11-11", "holiday"),
       { ...office("2026-11-12", "09:00", "13:00"), recorded: { start: "09:00", end: "13:00", hours: null, pto: 4 } },
+      { ...plain("2026-11-13", "sick"), recorded: { start: "09:00", end: "12:00", hours: null, pto: 5 } },
     ];
 
     const b = weekdayBreakdown(days, settings, "2026-11-13");
 
     assert.deepEqual(
       [b.workdays, b.present, b.office, b.wfh, b.ooo, b.pco, b.sick, b.holiday, b.ptoDays, b.ptoHours],
-      [10, 5, 2, 1, 1, 1, 1, 1, 2, 12],
+      // Sick hours are not PTO: the partial Sick day counts as Sick, present.
+      [10, 6, 2, 1, 1, 1, 2, 1, 2, 12],
     );
 
-    assert.deepEqual(b.missing, ["2026-11-05", "2026-11-06", "2026-11-13"]);
+    assert.deepEqual(b.missing, ["2026-11-05", "2026-11-06"]);
   });
 
   test("respects the range and skips weeks with nothing logged", () => {

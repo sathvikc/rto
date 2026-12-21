@@ -10,7 +10,7 @@
 /** @import { Day, DayStatus, Entry, Settings } from "../domain/types.js" */
 /** @import { PersistState, SaveTarget } from "./persistence.js" */
 import { batch, effect, state } from "lume-js";
-import { DEFAULT_SETTINGS, STATUSES, STATUS_LABEL } from "../domain/constants.js";
+import { DEFAULT_SETTINGS, LEAVE_STATUSES, STATUSES, STATUS_LABEL } from "../domain/constants.js";
 import { toDateKey } from "../domain/dates.js";
 import { EMPTY_ENTRY, isOpen, predictEntry, unmatchDay, unverifyFuture } from "../domain/days.js";
 import { buildBackup, mergeDays, parseImport } from "../domain/backup.js";
@@ -274,9 +274,12 @@ export function clockIn(time = timeOf(new Date())) {
 
   rememberForUndo(today);
 
+  // Already marked PTO / Sick / PCO: clocking in makes it a partial day off.
+  const status = existing && LEAVE_STATUSES.includes(existing.status) ? existing.status : "office";
+
   saveDay({
     date: today,
-    status: "office",
+    status,
     recorded: { ...EMPTY_ENTRY, start: time, pto: existing?.recorded?.pto ?? null },
     actual: existing?.actual ?? null,
     note: existing?.note ?? null,

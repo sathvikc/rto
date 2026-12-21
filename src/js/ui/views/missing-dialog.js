@@ -30,7 +30,7 @@ export function mountMissingDialog() {
       body,
       html`<p class="field__hint">
           ${monthName(key)}: ${plural(dates.length, "weekday")} with nothing logged, so ${dates.length === 1 ? "it counts" : "they count"}
-          as absent. Add any day you were in, or mark it WFH, OOO or PCO.
+          as absent. Add any day you were in, or mark it WFH, PTO or PCO.
         </p>
         ${addDayList(dates)}`,
     );

@@ -86,8 +86,8 @@ export function monthlyStats(days, settings, today) {
  * @property {number} pco
  * @property {number} sick
  * @property {number} holiday
- * @property {number} ptoDays   Days with PTO hours, full or partial.
- * @property {number} ptoHours
+ * @property {number} ptoDays   PTO days, full or partial: PTO days, and Office days with PTO hours.
+ * @property {number} ptoHours  PTO hours on those days (Sick and PCO hours are not PTO).
  * @property {string[]} missing Weekdays with nothing logged (no record, or a blank Office day), oldest first.
  */
 
@@ -133,9 +133,11 @@ export function weekdayBreakdown(days, settings, today, inRange = () => true) {
 
       b.present += present;
 
-      if (r.pto !== null && r.pto > 0) {
+      const pto = r.pto ?? 0;
+
+      if (day.status === "ooo" || (day.status === "office" && pto > 0)) {
         b.ptoDays++;
-        b.ptoHours += r.pto;
+        b.ptoHours += pto;
       }
 
       if (day.status !== "office") b[day.status]++;
@@ -150,7 +152,7 @@ export function weekdayBreakdown(days, settings, today, inRange = () => true) {
 /**
  * Office days left in a month that can still move the average: Mon-Fri,
  * from today on, in the month (a tracking month runs into the next
- * calendar month), not already a Holiday/WFH/OOO/Sick day, and not today
+ * calendar month), not already a Holiday/WFH/PTO/Sick day, and not today
  * when today is already logged.
  *
  * @param {string} monthKey

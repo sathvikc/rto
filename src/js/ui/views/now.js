@@ -8,10 +8,10 @@ import { createCleanupGroup } from "lume-js/addons";
 import { classToggle, show } from "lume-js/handlers";
 import { STATUS_LABEL } from "../../domain/constants.js";
 import { isWeekday, pad2, toDateKey } from "../../domain/dates.js";
-import { resolveDay } from "../../domain/days.js";
+import { isWorkDay, resolveDay } from "../../domain/days.js";
 import { leaveRows } from "../../domain/shift.js";
 import { toMinutes } from "../../domain/time.js";
-import { formatClock, formatDay, formatHours, formatLongDate, formatTime, plural } from "../../lib/format.js";
+import { formatClock, formatDay, formatHours, formatLongDate, formatTime, hoursOffLabel, plural } from "../../lib/format.js";
 import { model } from "../../state/model.js";
 import { clockIn, clockOut, data, flush, setTodayStatus, toast, ui } from "../../state/store.js";
 import { registerActions } from "../actions.js";
@@ -61,7 +61,7 @@ export function mountNow() {
         const overnight = open.date === toDateKey(now) ? 0 : 1440;
         const elapsed = Math.max(0, (minutesOf(now) + now.getSeconds() / 60 + overnight - toMinutes(open.recorded.start)) / 60);
 
-        const pto = open.recorded.pto ? ` + ${formatHours(open.recorded.pto)} PTO` : "";
+        const pto = open.recorded.pto ? ` + ${formatHours(open.recorded.pto)} ${hoursOffLabel(open.status)}` : "";
 
         view.detailLine = `Started ${formatTime(open.recorded.start)} · ${formatHours(elapsed, 1)} so far${pto} ✎`;
       }
@@ -98,14 +98,14 @@ export function mountNow() {
       if (todayHoliday) {
         view.statusLine = "Company holiday";
         view.detailLine = `${todayHoliday.note ?? "Enjoy the day off"}${todayHoliday.observedFrom ? ` (observed for ${formatDay(todayHoliday.observedFrom, { year: false })})` : ""}`;
-      } else if (todayDay && todayDay.status !== "office") {
+      } else if (todayDay && !isWorkDay(todayDay)) {
         view.statusLine = `Today: ${STATUS_LABEL[todayDay.status]}`;
         view.detailLine = "Not an office day";
       } else if (todayDay?.recorded?.start && todayDay.recorded.end) {
         const r = resolveDay(todayDay, settings);
 
-        view.statusLine = "Done for today";
-        const pto = r.pto ? ` + ${formatHours(r.pto)} PTO = ${formatHours(r.total)}` : "";
+        view.statusLine = todayDay.status === "office" ? "Done for today" : `Done for today · ${STATUS_LABEL[todayDay.status]}`;
+        const pto = r.pto ? ` + ${formatHours(r.pto)} ${hoursOffLabel(todayDay.status)} = ${formatHours(r.total)}` : "";
 
         view.detailLine = `${formatTime(todayDay.recorded.start)} → ${formatTime(todayDay.recorded.end)} · ${formatHours(r.work)}${pto}${r.verified ? "" : " *"} ✎`;
         view.detailStatic = false;
