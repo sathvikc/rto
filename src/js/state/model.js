@@ -97,7 +97,7 @@ effect(() => {
   const stats = monthlyStats(days, settings, today);
 
   // History's "Verified only" view mirrors the official dashboard: verified
-  // days (WFH/OOO/Sick count as verified) up to the date the latest
+  // days (WFH and full days off count as verified) up to the date the latest
   // timesheet covers, with presence counted only up to that date.
   const verifiedDays = days.filter((d) => d.date <= coverage && isVerified(d));
   const verifiedStats = monthlyStats(verifiedDays, settings, coverage);

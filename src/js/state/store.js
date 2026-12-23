@@ -10,9 +10,9 @@
 /** @import { Day, DayStatus, Entry, Settings } from "../domain/types.js" */
 /** @import { PersistState, SaveTarget } from "./persistence.js" */
 import { batch, effect, state } from "lume-js";
-import { DEFAULT_SETTINGS, STATUSES, STATUS_LABEL } from "../domain/constants.js";
+import { DEFAULT_SETTINGS, LEAVE_STATUSES, STATUSES, STATUS_LABEL } from "../domain/constants.js";
 import { toDateKey } from "../domain/dates.js";
-import { EMPTY_ENTRY, isOpen, predictEntry, unmatchDay, unverifyFuture } from "../domain/days.js";
+import { EMPTY_ENTRY, hoursOff, isOpen, predictEntry, unmatchDay, unverifyFuture } from "../domain/days.js";
 import { buildBackup, mergeDays, parseImport } from "../domain/backup.js";
 import { copyHolidays, holidaysAsDays, placeHoliday } from "../domain/holidays.js";
 import { fromMinutes, round2, spanHours, timeOf, toMinutes } from "../domain/time.js";
@@ -273,10 +273,13 @@ export function clockIn(time = timeOf(new Date())) {
 
   rememberForUndo(today);
 
+  // Already marked PTO / Sick / PCO: clocking in makes it a partial day off.
+  const status = existing && LEAVE_STATUSES.includes(existing.status) ? existing.status : "office";
+
   saveDay({
     date: today,
-    status: "office",
-    recorded: { ...EMPTY_ENTRY, start: time, pto: existing?.recorded?.pto ?? null },
+    status,
+    recorded: { ...EMPTY_ENTRY, ...hoursOff(existing?.recorded), start: time },
     actual: existing?.actual ?? null,
     note: existing?.note ?? null,
   });
@@ -425,7 +428,7 @@ export function verifyWithTimes(picks) {
 
     return {
       ...d,
-      actual: { start: pick.start, end: pick.end, hours: span === null ? null : round2(span), pto: d.recorded?.pto ?? null },
+      actual: { start: pick.start, end: pick.end, hours: span === null ? null : round2(span), ...hoursOff(d.recorded) },
       updatedAt: at,
     };
   });

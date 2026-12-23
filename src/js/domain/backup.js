@@ -25,7 +25,21 @@ const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v)
 function entryFrom(v) {
   if (!isObject(v)) return null;
 
-  return { start: time(v.start), end: time(v.end), hours: num(v.hours), pto: num(v.pto) };
+  return { start: time(v.start), end: time(v.end), hours: num(v.hours), pto: num(v.pto), sick: num(v.sick), pco: num(v.pco) };
+}
+
+/**
+ * Before hours off had kinds, a Sick or PCO day kept its hours in `pto`.
+ * Move them to their own kind, so they aren't read as PTO.
+ * @param {Entry | null} entry
+ * @param {unknown} raw  The entry as stored.
+ * @param {DayStatus} status
+ * @returns {Entry | null}
+ */
+function legacyHoursOff(entry, raw, status) {
+  if (!entry || (status !== "sick" && status !== "pco") || !isObject(raw) || "sick" in raw || "pco" in raw) return entry;
+
+  return { ...entry, pto: null, [status]: entry.pto };
 }
 
 /**
@@ -52,7 +66,13 @@ function dayFromBackup(raw, date) {
   const status = /** @type {DayStatus} */ (STATUSES.includes(/** @type {DayStatus} */ (raw.status)) ? raw.status : "office");
 
   /** @type {Day} */
-  const day = { date, status, recorded: entryFrom(raw.recorded), actual: entryFrom(raw.actual), note: text(raw.note) };
+  const day = {
+    date,
+    status,
+    recorded: legacyHoursOff(entryFrom(raw.recorded), raw.recorded, status),
+    actual: legacyHoursOff(entryFrom(raw.actual), raw.actual, status),
+    note: text(raw.note),
+  };
 
   if (status === "holiday" && isDateKey(raw.observedFrom) && raw.observedFrom !== date) day.observedFrom = raw.observedFrom;
 

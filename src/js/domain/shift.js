@@ -204,8 +204,8 @@ export function leaveRows(start, nowMinutes, settings, { stat, paceHours, target
 
   const now = optionAt(start, nowMinutes, settings, pto);
 
-  /** @type {Array<{ kind: LeaveKind, option: LeaveOption }>} */
-  const picks = [{ kind: "now", option: now }];
+  /** @type {Array<{ kind: LeaveKind, option: LeaveOption, minute: number }>} */
+  const picks = [{ kind: "now", option: now, minute: nowMinutes }];
 
   for (const [kind, hours] of /** @type {const} */ ([
     ["pace", paceHours],
@@ -215,26 +215,26 @@ export function leaveRows(start, nowMinutes, settings, { stat, paceHours, target
 
     const minute = leaveMinuteFor(start, hours, settings, nowMinutes, pto);
 
-    if (minute !== null) picks.push({ kind, option: optionAt(start, minute, settings, pto) });
+    if (minute !== null) picks.push({ kind, option: optionAt(start, minute, settings, pto), minute });
   }
 
   const restHours = paceHours !== null && paceHours > 0 ? paceHours : targetHours;
 
-  /** @type {Map<string, LeaveRow>} */
+  /** Keyed by minute, which runs past 1440 after midnight, so rows sort in time order. @type {Map<number, LeaveRow>} */
   const byTime = new Map();
 
-  for (const { kind, option } of picks) {
-    const existing = byTime.get(option.at);
+  for (const { kind, option, minute } of picks) {
+    const existing = byTime.get(minute);
 
     if (existing) existing.kinds.push(kind);
-    else byTime.set(option.at, { kinds: [kind], ...option, average: projectedAverage(stat, option.hours, restDays, restHours) });
+    else byTime.set(minute, { kinds: [kind], ...option, average: projectedAverage(stat, option.hours, restDays, restHours) });
   }
 
   const nextMinute = nextRoundingStep(nowMinutes, settings);
   const next = nextMinute === null ? null : optionAt(start, nextMinute, settings, pto);
 
   return {
-    rows: [...byTime.values()].sort((a, b) => toMinutes(a.at) - toMinutes(b.at)),
+    rows: [...byTime.entries()].sort(([a], [b]) => a - b).map(([, row]) => row),
     next: next && next.out !== now.out ? next : null,
   };
 }

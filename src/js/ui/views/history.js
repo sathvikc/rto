@@ -3,9 +3,9 @@ import { effect, state } from "lume-js";
 import { createCleanupGroup, repeat } from "lume-js/addons";
 import { STATUS_LABEL } from "../../domain/constants.js";
 import { periodIncludes } from "../../domain/stats.js";
-import { canToggleMatch, isVerified, predictEntry, resolveDay } from "../../domain/days.js";
+import { canToggleMatch, isVerified, isWorkDay, predictEntry, resolveDay } from "../../domain/days.js";
 import { isTime } from "../../domain/time.js";
-import { formatDay, formatHours, formatTime, plural } from "../../lib/format.js";
+import { formatDay, formatHours, formatTime, formatOff, plural } from "../../lib/format.js";
 import { model } from "../../state/model.js";
 import { data, toggleMatch, ui, verifyAsPredicted } from "../../state/store.js";
 import { registerActions } from "../actions.js";
@@ -35,7 +35,7 @@ function dayCard(day, settings, today) {
   const timeLine =
     shown && (shown.start || shown.end)
       ? `${formatTime(shown.start)} → ${r.open ? "…" : formatTime(shown.end)}`
-      : day.status === "office"
+      : isWorkDay(day)
         ? r.total === null
           ? "No hours"
           : "No times"
@@ -46,7 +46,7 @@ function dayCard(day, settings, today) {
   /** @type {Array<SafeHtml | string>} */
   const details = [];
 
-  const office = day.status === "office";
+  const office = isWorkDay(day);
 
   if (office && r.verified && act) {
     const punchedDiffers = rec && isTime(rec.start) && isTime(rec.end) && (rec.start !== act.start || rec.end !== act.end);
@@ -80,7 +80,7 @@ function dayCard(day, settings, today) {
 
   if (day.status === "holiday" && day.observedFrom) details.push(`Observed for ${formatDay(day.observedFrom, { year: false })}`);
 
-  if (r.pto !== null) details.push(`PTO ${formatHours(r.pto)}${r.work !== null ? ` · worked ${formatHours(r.work)}` : ""}`);
+  if (r.off) details.push(`${formatOff(r.leave)}${r.work !== null ? ` · worked ${formatHours(r.work)}` : ""}`);
 
   const star = unverified && unverifiedMark();
 

@@ -112,3 +112,16 @@ export function periodName(period, key) {
 
   return period === "month" ? monthName(key) : key;
 }
+
+/** @type {Readonly<Record<import("../domain/types.js").OffKind, string>>} */
+export const OFF_LABEL = Object.freeze({ pto: "PTO", sick: "Sick", pco: "PCO" });
+
+/**
+ * Hours off by kind, e.g. "4h PTO · 2h Sick". Zero and blank kinds are left out.
+ * @param {import("../domain/types.js").HoursOff} leave
+ */
+export const formatOff = (leave) =>
+  /** @type {const} */ (["pto", "sick", "pco"])
+    .filter((k) => (leave[k] ?? 0) > 0)
+    .map((k) => `${formatHours(leave[k])} ${OFF_LABEL[k]}`)
+    .join(" · ");

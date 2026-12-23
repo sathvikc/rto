@@ -1,6 +1,6 @@
-/** @import { Day, MonthStat, PeriodStat, Settings } from "./types.js" */
+/** @import { Day, MonthStat, OffKind, PeriodStat, Settings } from "./types.js" */
 import { addDays, groupKey, isWeekday, startOfWeekMonday, startOfWeekSunday } from "./dates.js";
-import { countsInAverage, isOpen, presenceOf, resolveDay } from "./days.js";
+import { OFF_KINDS, countsInAverage, isOpen, offKindOf, presenceOf, resolveDay } from "./days.js";
 
 /** Longest a tracking month can run past its calendar month's 1st, days. */
 const GROUP_SCAN_DAYS = 40;
@@ -12,7 +12,8 @@ const GROUP_SCAN_DAYS = 40;
  * least one non-holiday record in the month, up to today. Like the
  * official dashboard, a company holiday is an eligible day and counts as
  * present. A weekday with no record inside a logged week counts as
- * absent; a week with no records at all is not counted. Only day records are read, so
+ * absent; a week with no records at all is not counted. Days after today
+ * are left out. Only day records are read, so
  * settings can't change a past month's numbers.
  *
  * @param {Day[]} days
@@ -26,7 +27,10 @@ export function monthlyStats(days, settings, today) {
   /** @type {Map<string, Day[]>} */
   const groups = new Map();
 
+  // Numbers run through today: planned future days don't count yet.
   for (const day of days) {
+    if (day.date > today) continue;
+
     const key = groupKey(day.date, settings.grouping);
     const list = groups.get(key);
 
@@ -59,7 +63,8 @@ export function periodStats(days, settings, today, inRange) {
   let unverifiedAvg = 0;
 
   for (const day of days) {
-    if (!inRange(day.date)) continue;
+    // Numbers run through today: planned future days don't count yet.
+    if (day.date > today || !inRange(day.date)) continue;
 
     const r = resolveDay(day, settings);
     const inAverage = countsInAverage(day, r);
@@ -69,7 +74,7 @@ export function periodStats(days, settings, today, inRange) {
       counted++;
     }
 
-    if (!r.verified && !r.open && day.date <= today && (inAverage || day.status !== "office" || r.pto !== null)) {
+    if (!r.verified && !r.open && day.date <= today && (inAverage || day.status !== "office" || r.off !== null)) {
       unverified++;
 
       if (inAverage) unverifiedAvg++;
@@ -167,8 +172,8 @@ export function periodAnchor(period, key, today, grouping) {
  * @property {number} pco
  * @property {number} sick
  * @property {number} holiday
- * @property {number} ptoDays   Days with PTO hours, full or partial.
- * @property {number} ptoHours
+ * @property {Record<OffKind, { days: number, hours: number }>} leave
+ *   Hours off by kind, and the days that had any (a PTO day counts as a PTO day even at 0h).
  * @property {string[]} missing Weekdays with nothing logged (no record, or a blank Office day), oldest first.
  */
 
@@ -192,7 +197,18 @@ export function weekdayBreakdown(days, settings, today, inRange = () => true) {
   ].sort();
 
   /** @type {Breakdown} */
-  const b = { workdays: 0, present: 0, office: 0, wfh: 0, ooo: 0, pco: 0, sick: 0, holiday: 0, ptoDays: 0, ptoHours: 0, missing: [] };
+  const b = {
+    workdays: 0,
+    present: 0,
+    office: 0,
+    wfh: 0,
+    ooo: 0,
+    pco: 0,
+    sick: 0,
+    holiday: 0,
+    leave: { pto: { days: 0, hours: 0 }, sick: { days: 0, hours: 0 }, pco: { days: 0, hours: 0 } },
+    missing: [],
+  };
 
   for (const sunday of weeks) {
     for (let i = 1; i <= 5; i++) {
@@ -214,9 +230,13 @@ export function weekdayBreakdown(days, settings, today, inRange = () => true) {
 
       b.present += present;
 
-      if (r.pto !== null && r.pto > 0) {
-        b.ptoDays++;
-        b.ptoHours += r.pto;
+      for (const kind of OFF_KINDS) {
+        const hours = r.leave[kind] ?? 0;
+
+        if (hours > 0 || offKindOf(day.status) === kind) {
+          b.leave[kind].days++;
+          b.leave[kind].hours += hours;
+        }
       }
 
       if (day.status !== "office") b[day.status]++;
@@ -231,7 +251,7 @@ export function weekdayBreakdown(days, settings, today, inRange = () => true) {
 /**
  * Office days left in a month that can still move the average: Mon-Fri,
  * from today on, in the month (a tracking month runs into the next
- * calendar month), not already a Holiday/WFH/OOO/Sick day, and not today
+ * calendar month), not already a Holiday/WFH/PTO/Sick day, and not today
  * when today is already logged.
  *
  * @param {string} monthKey

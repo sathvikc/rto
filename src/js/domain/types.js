@@ -1,14 +1,20 @@
 /**
  * Shared JSDoc types. This module exports nothing at runtime.
  *
- * @typedef {"office" | "wfh" | "ooo" | "pco" | "sick" | "holiday"} DayStatus  "pco" = paid caregiver leave; "holiday" = company holiday, its name is the note.
+ * @typedef {"office" | "wfh" | "ooo" | "pco" | "sick" | "holiday"} DayStatus  "ooo" = PTO (shown as "PTO"); "pco" = paid caregiver leave; "holiday" = company holiday, its name is the note.
  *
  * @typedef {object} Entry
  *   One set of numbers for a day. Times are 24-hour "HH:MM".
  * @property {string | null} start
  * @property {string | null} end
  * @property {number | null} hours  Used only when there are no times.
- * @property {number | null} pto
+ * @property {number | null} pto     Hours off as PTO (vacation).
+ * @property {number | null} [sick]  Hours off sick.
+ * @property {number | null} [pco]   Hours off as paid caregiver leave.
+ *
+ * @typedef {"pto" | "sick" | "pco"} OffKind  A kind of hours off. One day can mix them with work.
+ *
+ * @typedef {Record<OffKind, number | null>} HoursOff
  *
  * @typedef {object} Day
  * @property {string} date             "YYYY-MM-DD"
@@ -49,8 +55,9 @@
  * @property {boolean} open     Clocked in, not yet out.
  * @property {Entry} entry      The entry used (timesheet, or predicted from your punch).
  * @property {number | null} work
- * @property {number | null} pto
- * @property {number | null} total  work + pto
+ * @property {HoursOff} leave         Hours off by kind. A blank on a PTO / Sick / PCO day is the rest of a full day.
+ * @property {number | null} off       All hours off.
+ * @property {number | null} total  work + off
  *
  * @typedef {object} PeriodStat
  * @property {number} total          Sum of counted hours.
