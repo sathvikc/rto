@@ -62,12 +62,12 @@ export function mountCharts() {
 
   group.add(
     effect(() => {
-      const { historyStats: stats, selKey, currentKey } = model;
+      const { historyStats: stats, periodKey, currentKey } = model;
       const mode = ui.chartGroup;
 
       render(toggle, segmentButtons(GROUP_OPTIONS, mode, "chart-group"));
 
-      const year = (selKey || currentKey).slice(0, 4);
+      const year = (periodKey || currentKey).slice(0, 4);
       const points = mode === "year" ? byYear(stats) : byMonth(stats, year);
       const scope = mode === "year" ? "by year" : `by month · ${year}`;
 

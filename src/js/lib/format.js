@@ -1,5 +1,5 @@
 /** Display formatting. Pure functions, en-US. */
-import { pad2, parseDateKey } from "../domain/dates.js";
+import { addDays, pad2, parseDateKey } from "../domain/dates.js";
 import { timeOf } from "../domain/time.js";
 
 const LOCALE = "en-US";
@@ -101,6 +101,17 @@ export function formatDateRange(from, to) {
 
 /** "2026-11-26" -> "Thu" @param {string} key */
 export const weekdayShort = (key) => parseDateKey(key).toLocaleDateString(LOCALE, { weekday: "short" });
+
+/**
+ * Name of a History period: "Nov 30 – Dec 6", "Nov 2026" or "2026".
+ * @param {"week" | "month" | "year"} period
+ * @param {string} key  A week's Monday, "YYYY-MM" or "YYYY".
+ */
+export function periodName(period, key) {
+  if (period === "week") return formatDateRange(key, addDays(key, 6));
+
+  return period === "month" ? monthName(key) : key;
+}
 
 /** @type {Readonly<Record<import("../domain/types.js").HoursKind, string>>} */
 export const KIND_LABEL = Object.freeze({ wfh: "WFH", pto: "PTO", sick: "Sick", pco: "PCO" });

@@ -15,9 +15,10 @@ import { mountAlerts } from "./ui/views/alerts.js";
 import { mountCharts } from "./ui/views/charts.js";
 import { mountDayDialog } from "./ui/views/day-dialog.js";
 import { mountHistory } from "./ui/views/history.js";
+import { mountHistoryBar } from "./ui/views/history-bar.js";
 import { mountMonthCard } from "./ui/views/month-card.js";
 import { mountMissingDialog } from "./ui/views/missing-dialog.js";
-import { mountMonthSummary } from "./ui/views/month-summary.js";
+import { mountPeriodSummary } from "./ui/views/period-summary.js";
 import { mountNow } from "./ui/views/now.js";
 import { mountPunchDialog } from "./ui/views/punch-dialog.js";
 import { mountSettings } from "./ui/views/settings.js";
@@ -51,7 +52,8 @@ async function start() {
   app.add(mountMonthCard());
 
   // History
-  app.add(mountMonthSummary());
+  app.add(mountHistoryBar());
+  app.add(mountPeriodSummary());
   app.add(mountCharts());
   app.add(mountHistory());
 

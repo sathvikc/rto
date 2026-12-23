@@ -118,6 +118,15 @@
     color: var(--color-text-dim);
   }
 
+  .period-picker__step {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .period-picker__step:disabled {
+    opacity: 0.35;
+  }
+
   .icon-btn--small {
     width: 2.25rem;
     height: 2.25rem;
@@ -396,6 +405,13 @@
 
   .stat-grid__item dd {
     font-size: 1.125rem;
+  }
+
+  .stat-grid__sub {
+    color: var(--color-text-dim);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    display: block;
   }
 
   .stat-grid__btn {

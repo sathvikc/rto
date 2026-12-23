@@ -6,12 +6,21 @@
  * (Lume's computed().value is not tracked by effects, so derived values
  * live in a reactive store written by one effect instead.)
  */
-/** @import { Day, MonthStat } from "../domain/types.js" */
+/** @import { Day, MonthStat, PeriodStat } from "../domain/types.js" */
+/** @import { Breakdown, Period } from "../domain/stats.js" */
 import { batch, effect, state } from "lume-js";
 import { addDays, groupKey } from "../domain/dates.js";
 import { isOpen, isVerified, needsVerification } from "../domain/days.js";
 import { isStaleShift, usualTimes } from "../domain/shift.js";
-import { monthlyStats, neededAverage, weekdayBreakdown, workdaysLeftDates } from "../domain/stats.js";
+import {
+  monthlyStats,
+  neededAverage,
+  periodIncludes,
+  periodKeyOf,
+  periodStats,
+  weekdayBreakdown,
+  workdaysLeftDates,
+} from "../domain/stats.js";
 import { timesheetCoverage } from "../domain/verification.js";
 import { data, ui } from "./store.js";
 
@@ -25,10 +34,15 @@ import { data, ui } from "./store.js";
  * @property {string[]} autoLeftDates       ...and which dates those are.
  * @property {number} left                  ...or the manual override.
  * @property {number | null} needed         Average needed on each remaining day.
- * @property {string} selKey                Month selected on the History tab.
- * @property {MonthStat[]} historyStats     Stats for History: all days, or verified only.
- * @property {MonthStat | null} selStat     Selected month in the History view.
- * @property {MonthStat | null} selStatOther  ...the same month in the other view, for comparison.
+ * @property {Period} period               History's span.
+ * @property {string} periodKey             The selected week (its Monday), month or year.
+ * @property {string} currentPeriodKey      ...the one holding today.
+ * @property {string} firstPeriodKey        ...the one holding the first logged day.
+ * @property {string[]} yearKeys            Years with days, newest first; always includes this year.
+ * @property {MonthStat[]} historyStats     Monthly stats for History's charts: all days, or verified only.
+ * @property {PeriodStat | null} selStat    The selected period, in the History view.
+ * @property {PeriodStat | null} selStatOther  ...the same period in the other view, for comparison.
+ * @property {Breakdown | null} breakdown   Day types over the selected period's weekdays.
  * @property {string} coverage              Last date the latest timesheet covers.
  * @property {Day[]} toVerify               Oldest first.
  * @property {number} laterUnverified       Unverified days after the coverage date.
@@ -50,8 +64,13 @@ const initialModel = {
   autoLeftDates: [],
   left: 0,
   needed: null,
-  selKey: "",
+  period: "month",
+  periodKey: "",
+  currentPeriodKey: "",
+  firstPeriodKey: "",
+  yearKeys: [],
   historyStats: [],
+  breakdown: null,
   selStat: null,
   selStatOther: null,
   coverage: "",
@@ -69,7 +88,7 @@ export const model = state(initialModel);
 
 effect(() => {
   const { days, settings, loaded } = data;
-  const { today, monthSel, verifiedOnly } = ui;
+  const { today, period, periodSel, verifiedOnly } = ui;
 
   if (!loaded) return;
 
@@ -80,18 +99,23 @@ effect(() => {
   // History's "Verified only" view mirrors the official dashboard: verified
   // days (WFH and full days off count as verified) up to the date the latest
   // timesheet covers, with presence counted only up to that date.
-  const verifiedStats = monthlyStats(
-    days.filter((d) => d.date <= coverage && isVerified(d)),
-    settings,
-    coverage,
-  );
+  const verifiedDays = days.filter((d) => d.date <= coverage && isVerified(d));
+  const verifiedStats = monthlyStats(verifiedDays, settings, coverage);
 
   const historyStats = verifiedOnly ? verifiedStats : stats;
-  const otherStats = verifiedOnly ? stats : verifiedStats;
   const currentKey = groupKey(today, settings.grouping);
   const currentStat = stats.find((s) => s.key === currentKey) ?? null;
   const monthKeys = [...new Set([...stats.map((s) => s.key), currentKey])].sort().reverse();
-  const selKey = monthSel && monthKeys.includes(monthSel) ? monthSel : currentKey;
+
+  // History: one selected week, month or year drives the summary and the day list.
+  const { grouping } = settings;
+  const currentPeriodKey = periodKeyOf(period, today, grouping);
+  const periodKey = periodSel ?? currentPeriodKey;
+  const inPeriod = periodIncludes(period, periodKey, grouping);
+  const allStat = periodStats(days, settings, today, inPeriod);
+  const verifiedStat = periodStats(verifiedDays, settings, coverage, inPeriod);
+  const firstDay = days.at(-1)?.date ?? today;
+  const yearKeys = [...new Set([...stats.map((s) => s.key.slice(0, 4)), currentKey.slice(0, 4)])].sort().reverse();
   const autoLeftDates = workdaysLeftDates(currentKey, days, settings, today);
   const autoLeft = autoLeftDates.length;
   const override = settings.workdaysOverride;
@@ -122,10 +146,15 @@ effect(() => {
       autoLeftDates,
       left,
       needed: neededAverage(currentStat, left, settings.target),
-      selKey,
+      period,
+      periodKey,
+      currentPeriodKey,
+      firstPeriodKey: periodKeyOf(period, firstDay, grouping),
+      yearKeys,
       historyStats,
-      selStat: historyStats.find((s) => s.key === selKey) ?? null,
-      selStatOther: otherStats.find((s) => s.key === selKey) ?? null,
+      selStat: verifiedOnly ? verifiedStat : allStat,
+      selStatOther: verifiedOnly ? allStat : verifiedStat,
+      breakdown: weekdayBreakdown(days, settings, verifiedOnly ? coverage : today, inPeriod),
       coverage,
       toVerify,
       laterUnverified: unverified.length - toVerify.length,

@@ -47,9 +47,10 @@ const initialData = {
 
 export const data = state(initialData);
 
+/** @import { Period } from "../domain/stats.js" */
+
 /**
  * @typedef {"home" | "history" | "settings"} Tab
- * @typedef {"week" | "month" | "all"} HistoryFilter
  * @typedef {"month" | "year"} ChartGroup
  * @typedef {"undo" | "adjust" | "reload"} ToastAction
  *
@@ -57,10 +58,9 @@ export const data = state(initialData);
  * @property {Tab} tab
  * @property {number} nowMs
  * @property {string} today
- * @property {HistoryFilter} filter
+ * @property {Period} period             History's span: week, month or year.
  * @property {ChartGroup} chartGroup
- * @property {string | null} monthSel  null = follow today
- * @property {string | null} yearSel   null = follow the selected month
+ * @property {string | null} periodSel   Key of the selected period; null = the one holding today.
  * @property {boolean} verifiedOnly    History shows timesheet-verified days only
  * @property {string} toast
  * @property {ToastAction[]} toastActions
@@ -73,10 +73,9 @@ const initialUi = {
   tab: "home",
   nowMs: now.getTime(),
   today: toDateKey(now),
-  filter: "month",
+  period: "month",
   chartGroup: "month",
-  monthSel: null,
-  yearSel: null,
+  periodSel: null,
   verifiedOnly: false,
   toast: "",
   toastActions: [],

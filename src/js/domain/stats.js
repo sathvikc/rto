@@ -1,5 +1,5 @@
-/** @import { Day, HoursKind, MonthStat, Settings } from "./types.js" */
-import { addDays, groupKey, isWeekday, startOfWeekSunday } from "./dates.js";
+/** @import { Day, HoursKind, MonthStat, PeriodStat, Settings } from "./types.js" */
+import { addDays, groupKey, isWeekday, startOfWeekMonday, startOfWeekSunday } from "./dates.js";
 import { HOURS_KINDS, countsInAverage, isOpen, kindOf, presenceOf, resolveDay } from "./days.js";
 
 /** Longest a tracking month can run past its calendar month's 1st, days. */
@@ -40,44 +40,126 @@ export function monthlyStats(days, settings, today) {
 
   return [...groups.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, rows]) => {
-      let total = 0;
-      let counted = 0;
-      let unverified = 0;
-      let unverifiedAvg = 0;
-      const resolved = new Map(rows.map((day) => [day.date, { day, r: resolveDay(day, settings) }]));
+    .map(([key, rows]) => ({
+      key,
+      ...periodStats(rows, settings, today, (date) => groupKey(date, settings.grouping) === key),
+      partial: key === currentKey,
+    }));
+}
 
-      for (const { day, r } of resolved.values()) {
-        const inAverage = countsInAverage(day, r);
+/**
+ * Average and presence over any span of days (a week, a month, a year):
+ * the same rules as {@link monthlyStats}.
+ * @param {Day[]} days
+ * @param {Settings} settings
+ * @param {string} today
+ * @param {(date: string) => boolean} inRange
+ * @returns {PeriodStat}
+ */
+export function periodStats(days, settings, today, inRange) {
+  let total = 0;
+  let counted = 0;
+  let unverified = 0;
+  let unverifiedAvg = 0;
 
-        if (inAverage && r.total !== null) {
-          total += r.total;
-          counted++;
-        }
+  for (const day of days) {
+    // Numbers run through today: planned future days don't count yet.
+    if (day.date > today || !inRange(day.date)) continue;
 
-        if (!r.verified && !r.open && day.date <= today && (inAverage || day.status !== "office" || r.off !== null)) {
-          unverified++;
+    const r = resolveDay(day, settings);
+    const inAverage = countsInAverage(day, r);
 
-          if (inAverage) unverifiedAvg++;
-        }
-      }
+    if (inAverage && r.total !== null) {
+      total += r.total;
+      counted++;
+    }
 
-      const b = weekdayBreakdown(rows, settings, today, (date) => groupKey(date, settings.grouping) === key);
+    if (!r.verified && !r.open && day.date <= today && (inAverage || day.status !== "office" || r.off !== null)) {
+      unverified++;
 
-      return {
-        key,
-        total,
-        counted,
-        avg: counted ? total / counted : null,
-        present: b.present,
-        denom: b.workdays,
-        wfh: b.wfh,
-        presencePct: b.workdays ? Math.min(100, Math.round((b.present / b.workdays) * 100)) : null,
-        unverified,
-        unverifiedAvg,
-        partial: key === currentKey,
-      };
-    });
+      if (inAverage) unverifiedAvg++;
+    }
+  }
+
+  const b = weekdayBreakdown(days, settings, today, inRange);
+
+  return {
+    total,
+    counted,
+    avg: counted ? total / counted : null,
+    present: b.present,
+    denom: b.workdays,
+    wfh: b.wfh,
+    presencePct: b.workdays ? Math.min(100, Math.round((b.present / b.workdays) * 100)) : null,
+    unverified,
+    unverifiedAvg,
+  };
+}
+
+/** @typedef {"week" | "month" | "year"} Period */
+
+/**
+ * The key of the period holding `date`: a week's Monday, a month's
+ * "YYYY-MM" (tracking or calendar, per `grouping`), or a year's "YYYY"
+ * (the year its months belong to).
+ * @param {Period} period
+ * @param {string} date
+ * @param {Settings["grouping"]} grouping
+ */
+export function periodKeyOf(period, date, grouping) {
+  if (period === "week") return startOfWeekMonday(date);
+
+  const month = groupKey(date, grouping);
+
+  return period === "month" ? month : month.slice(0, 4);
+}
+
+/**
+ * Which dates belong to a period.
+ * @param {Period} period
+ * @param {string} key  From {@link periodKeyOf}.
+ * @param {Settings["grouping"]} grouping
+ * @returns {(date: string) => boolean}
+ */
+export function periodIncludes(period, key, grouping) {
+  if (period === "week") {
+    const end = addDays(key, 6);
+
+    return (date) => date >= key && date <= end;
+  }
+
+  return period === "month" ? (date) => groupKey(date, grouping) === key : (date) => groupKey(date, grouping).startsWith(key);
+}
+
+/**
+ * The period before (-1) or after (+1) this one.
+ * @param {Period} period
+ * @param {string} key
+ * @param {-1 | 1} step
+ */
+export function stepPeriod(period, key, step) {
+  if (period === "week") return addDays(key, 7 * step);
+  if (period === "year") return String(Number(key) + step);
+
+  const [y, m] = key.split("-").map(Number);
+  const index = y * 12 + (m - 1) + step;
+
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+}
+
+/**
+ * A date inside a period, to carry the selection over when switching
+ * Week/Month/Year: today when it's inside, else early in the period.
+ * @param {Period} period
+ * @param {string} key
+ * @param {string} today
+ * @param {Settings["grouping"]} grouping
+ */
+export function periodAnchor(period, key, today, grouping) {
+  if (periodIncludes(period, key, grouping)(today)) return today;
+
+  // The 7th always falls in its own tracking month (that week starts on the 1st-7th).
+  return period === "week" ? addDays(key, 2) : period === "month" ? `${key}-07` : `${key}-01-07`;
 }
 
 /**

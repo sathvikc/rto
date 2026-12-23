@@ -11,6 +11,7 @@ import { escapeHtml, html, trusted } from "../dom.js";
  * @property {string | number} [value]  Sent as data-value.
  * @property {string} [date]  Sent as data-date.
  * @property {boolean} [pressed]  aria-pressed, for two-state buttons.
+ * @property {boolean} [disabled]
  * @property {string} [title]
  * @property {string} [label]  aria-label, when the text alone is unclear.
  * @property {string} [bind]  Store key for the text (data-bind).
@@ -27,11 +28,11 @@ export const attr = (name, value) => (value === undefined || value === "" ? "" :
  * @param {string | SafeHtml} content
  * @param {ButtonProps} [props]
  */
-export const button = (content, { action, type = "button", className = "btn", value, date, pressed, title, label, bind } = {}) =>
+export const button = (content, { action, type = "button", className = "btn", value, date, pressed, disabled, title, label, bind } = {}) =>
   html`<button
     type="${type}"
     class="${className}"
-    ${attr("data-action", action)}${attr("data-value", value)}${attr("data-date", date)}${attr("aria-pressed", pressed)}${attr("title", title)}${attr("aria-label", label)}${attr("data-bind", bind)}
+    ${attr("data-action", action)}${attr("data-value", value)}${attr("data-date", date)}${attr("aria-pressed", pressed)}${attr("title", title)}${attr("aria-label", label)}${attr("data-bind", bind)}${disabled ? trusted(" disabled") : ""}
   >
     ${content}
   </button>`;

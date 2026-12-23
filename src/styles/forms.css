@@ -213,9 +213,15 @@
     outline: none;
   }
 
-  /* Same height as the segmented toggle beside it (History). */
-  .history__controls > .select {
+  /* History's period reads as a title between its arrows, not a form field. */
+  .period-picker__select {
     min-height: 2.625rem;
+    border-color: transparent;
+    background-color: transparent;
+    font-size: var(--text-lg);
+    font-weight: 700;
+    text-align: center;
+    text-align-last: center;
   }
 
   .switch {
